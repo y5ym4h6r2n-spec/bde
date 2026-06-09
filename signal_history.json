@@ -1,0 +1,72 @@
+{
+  "generated_at": "2026-06-09",
+  "data_through": "2026-06-08",
+  "signals": [
+    {
+      "type": "BUY",
+      "subtype": "STANDARD",
+      "date": "2018-12-16",
+      "price": 3252.84
+    },
+    {
+      "type": "SELL",
+      "date": "2021-10-11",
+      "price": 57484.79
+    },
+    {
+      "type": "BUY_ALERT",
+      "subtype": "EMERGENCY",
+      "date": "2022-10-01",
+      "price": 19312.1
+    },
+    {
+      "type": "BUY",
+      "subtype": "STANDARD",
+      "date": "2022-11-13",
+      "price": 16353.37
+    },
+    {
+      "type": "SELL",
+      "date": "2025-08-27",
+      "price": 111222.06
+    }
+  ],
+  "current_position": {
+    "state": "FLAT",
+    "entry_date": null,
+    "entry_price": null
+  },
+  "trades": [
+    {
+      "entry_date": "2018-12-16",
+      "entry_price": 3252.84,
+      "exit_date": "2021-10-11",
+      "exit_price": 57484.79,
+      "return": 16.672185,
+      "days_held": 1030,
+      "open": false
+    },
+    {
+      "entry_date": "2022-11-13",
+      "entry_price": 16353.37,
+      "exit_date": "2025-08-27",
+      "exit_price": 111222.06,
+      "return": 5.801171,
+      "days_held": 1018,
+      "open": false
+    }
+  ],
+  "stats": {
+    "total_return": 119.1916,
+    "cagr": 1.0445,
+    "bh_return": 18.5393,
+    "bh_cagr": 0.5587,
+    "sharpe": 1.388,
+    "max_drawdown": -0.6334,
+    "win_rate": 1.0,
+    "avg_win": 11.2367,
+    "avg_loss": 0.0,
+    "completed_trades": 2,
+    "avg_days_held": 1024.0
+  }
+}

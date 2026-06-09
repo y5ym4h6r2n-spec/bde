@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BTC / CVDD</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0d0f14;
+    --surface:  #161a23;
+    --border:   #252a37;
+    --text:     #e2e8f0;
+    --muted:    #64748b;
+    --price:    #e2e8f0;
+    --cvdd:     #26c6da;
+    --buy:      #22c55e;
+    --warn:     #f59e0b;
+    --danger:   #ef4444;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  header h1 {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text);
+  }
+
+  header span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .stats {
+    display: flex;
+    gap: 12px;
+    padding: 16px 24px;
+    flex-wrap: wrap;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 20px;
+    min-width: 160px;
+    flex: 1;
+  }
+
+  .stat-card .label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .stat-card .value {
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat-card .sub {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+
+  .zone-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    margin-top: 4px;
+  }
+
+  .chart-wrap {
+    flex: 1;
+    padding: 0 24px 24px;
+    min-height: 0;
+  }
+
+  .chart-container {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    height: 480px;
+    position: relative;
+  }
+
+  .range-btns {
+    display: flex;
+    gap: 6px;
+    padding: 0 24px 12px;
+  }
+
+  .range-btns button {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 5px;
+    padding: 5px 12px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .range-btns button:hover,
+  .range-btns button.active {
+    background: var(--border);
+    color: var(--text);
+    border-color: var(--cvdd);
+  }
+
+  .legend {
+    display: flex;
+    gap: 20px;
+    padding: 0 24px 12px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 12px;
+    height: 3px;
+    border-radius: 2px;
+  }
+
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(13,15,20,0.7);
+    border-radius: 8px;
+    font-size: 14px;
+    color: var(--muted);
+    flex-direction: column;
+    gap: 10px;
+    z-index: 10;
+  }
+
+  .spinner {
+    width: 28px; height: 28px;
+    border: 3px solid var(--border);
+    border-top-color: var(--cvdd);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .error { color: var(--danger); }
+
+  footer {
+    padding: 10px 24px;
+    font-size: 11px;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>BTC / CVDD &nbsp;·&nbsp; Cumulative Value Days Destroyed</h1>
+  <span id="last-update">Loading…</span>
+</header>
+
+<div class="stats">
+  <div class="stat-card">
+    <div class="label">BTC Price</div>
+    <div class="value" id="stat-price" style="color:var(--price)">—</div>
+    <div class="sub">Current USD</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">CVDD</div>
+    <div class="value" id="stat-cvdd" style="color:var(--cvdd)">—</div>
+    <div class="sub">Long-term floor model</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Price / CVDD Ratio</div>
+    <div class="value" id="stat-ratio">—</div>
+    <div class="sub" id="stat-zone">—</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">All-time Low Ratio</div>
+    <div class="value" id="stat-atl">—</div>
+    <div class="sub" id="stat-atl-date">—</div>
+  </div>
+</div>
+
+<div class="range-btns">
+  <button onclick="setRange('3y')" id="btn-3y">3Y</button>
+  <button onclick="setRange('5y')" id="btn-5y">5Y</button>
+  <button onclick="setRange('all')" id="btn-all" class="active">All</button>
+</div>
+
+<div class="legend">
+  <div class="legend-item">
+    <div class="legend-dot" style="background:var(--price)"></div>
+    BTC Price
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background:var(--cvdd); border-top:2px dashed var(--cvdd); height:0"></div>
+    CVDD
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background:var(--buy); width:8px; height:8px; border-radius:50%"></div>
+    Price ≤ CVDD (buy zone)
+  </div>
+</div>
+
+<div class="chart-wrap">
+  <div class="chart-container">
+    <div class="overlay" id="overlay">
+      <div class="spinner"></div>
+      <span>Fetching on-chain data…</span>
+    </div>
+    <canvas id="chart"></canvas>
+  </div>
+</div>
+
+<footer>
+  <span>Data: Blockchain.com public API · No API key required</span>
+  <span>Formula: CVDD = Σ CDD / (days_since_genesis × 6,000,000) · Willy Woo (2019)</span>
+</footer>
+
+<script>
+// ── Constants ──────────────────────────────────────────────────────────────
+const GENESIS      = new Date('2009-01-03').getTime() / 1000;  // unix seconds
+const CVDD_SCALE   = 6_000_000;
+const MS_PER_DAY   = 86_400_000;
+const SEC_PER_DAY  = 86_400;
+
+let chart = null;
+let allData = null;  // { dates, prices, cvdd, ratio }
+let activeRange = 'all';
+
+// ── Fetch helpers ──────────────────────────────────────────────────────────
+
+async function fetchBlockchain(metric) {
+  const url = `https://api.blockchain.info/charts/${metric}` +
+              `?timespan=all&format=json&sampled=true&cors=true`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Blockchain.com ${metric}: HTTP ${r.status}`);
+  const j = await r.json();
+  if (j.status !== 'ok') throw new Error(`Blockchain.com ${metric}: status=${j.status}`);
+  return j.values;  // [{x: unix_seconds, y: value}, ...]
+}
+
+async function fetchCDD() {
+  // Try the correct slug first; fall back to legacy name
+  for (const slug of ['bitcoin-days-destroyed', 'coin-days-destroyed']) {
+    try {
+      return await fetchBlockchain(slug);
+    } catch (e) {
+      if (!e.message.includes('404')) throw e;
+    }
+  }
+  throw new Error('Could not fetch CDD from Blockchain.com (tried both endpoint names)');
+}
+
+// ── Core computation ───────────────────────────────────────────────────────
+
+function computeCVDD(cddPoints) {
+  // cddPoints: [{x, y}] sorted by x ascending
+  let cumCDD = 0;
+  return cddPoints.map(pt => {
+    cumCDD += pt.y;
+    const daysSinceGenesis = (pt.x - GENESIS) / SEC_PER_DAY + 1;
+    const cvdd = cumCDD / (daysSinceGenesis * CVDD_SCALE);
+    return { x: pt.x, y: cvdd };
+  });
+}
+
+// Merge price + cvdd on matching dates (±1 day tolerance)
+function mergeByDate(pricePoints, cvddPoints) {
+  const cvddMap = new Map(cvddPoints.map(p => [Math.round(p.x / SEC_PER_DAY), p.y]));
+  const out = { dates: [], prices: [], cvdd: [], ratio: [] };
+
+  for (const p of pricePoints) {
+    const dayKey = Math.round(p.x / SEC_PER_DAY);
+    // Look in ±1 day window
+    let cv = cvddMap.get(dayKey)
+          ?? cvddMap.get(dayKey - 1)
+          ?? cvddMap.get(dayKey + 1);
+    if (cv === undefined || cv <= 0 || p.y <= 0) continue;
+    out.dates.push(new Date(p.x * 1000));
+    out.prices.push(p.y);
+    out.cvdd.push(cv);
+    out.ratio.push(p.y / cv);
+  }
+  return out;
+}
+
+// ── Chart rendering ────────────────────────────────────────────────────────
+
+function filterByRange(data, range) {
+  if (range === 'all') return data;
+  const years = range === '3y' ? 3 : 5;
+  const cutoff = new Date();
+  cutoff.setFullYear(cutoff.getFullYear() - years);
+  const idx = data.dates.findIndex(d => d >= cutoff);
+  if (idx < 0) return data;
+  return {
+    dates:  data.dates.slice(idx),
+    prices: data.prices.slice(idx),
+    cvdd:   data.cvdd.slice(idx),
+    ratio:  data.ratio.slice(idx),
+  };
+}
+
+function buildBuyZonePoints(data) {
+  // Scatter points where price <= CVDD
+  return data.dates.reduce((acc, d, i) => {
+    if (data.prices[i] <= data.cvdd[i]) {
+      acc.push({ x: d, y: data.prices[i] });
+    }
+    return acc;
+  }, []);
+}
+
+function renderChart(data) {
+  const ctx = document.getElementById('chart').getContext('2d');
+
+  const priceDs = data.dates.map((d, i) => ({ x: d, y: data.prices[i] }));
+  const cvddDs  = data.dates.map((d, i) => ({ x: d, y: data.cvdd[i]  }));
+  const buyZone = buildBuyZonePoints(data);
+
+  const datasets = [
+    {
+      label: 'BTC Price',
+      data: priceDs,
+      borderColor: '#e2e8f0',
+      borderWidth: 1.2,
+      pointRadius: 0,
+      tension: 0,
+      fill: false,
+      order: 2,
+    },
+    {
+      label: 'CVDD',
+      data: cvddDs,
+      borderColor: '#26c6da',
+      borderWidth: 1.8,
+      borderDash: [5, 3],
+      pointRadius: 0,
+      tension: 0,
+      fill: false,
+      order: 3,
+    },
+    {
+      label: 'Price ≤ CVDD',
+      data: buyZone,
+      type: 'scatter',
+      backgroundColor: '#22c55e',
+      borderColor: 'transparent',
+      pointRadius: 3.5,
+      pointHoverRadius: 5,
+      order: 1,
+    },
+  ];
+
+  if (chart) { chart.destroy(); chart = null; }
+
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: { datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: {
+          type: 'time',
+          time: { unit: 'year', tooltipFormat: 'MMM d, yyyy' },
+          grid: { color: '#252a37' },
+          ticks: { color: '#64748b', maxTicksLimit: 10 },
+        },
+        y: {
+          type: 'logarithmic',
+          position: 'right',
+          grid: { color: '#252a37' },
+          ticks: {
+            color: '#64748b',
+            callback: v => '$' + (v >= 1000 ? (v/1000).toFixed(0)+'k' : v.toFixed(0)),
+          },
+        },
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#161a23',
+          borderColor: '#252a37',
+          borderWidth: 1,
+          titleColor: '#94a3b8',
+          bodyColor: '#e2e8f0',
+          padding: 10,
+          callbacks: {
+            label: ctx => {
+              const label = ctx.dataset.label;
+              const v = ctx.parsed?.y ?? ctx.raw?.y;
+              if (v == null) return null;
+              const fmt = v >= 1000
+                ? '$' + v.toLocaleString('en-US', {maximumFractionDigits: 0})
+                : '$' + v.toFixed(2);
+              return `  ${label}: ${fmt}`;
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+// ── Stats panel ────────────────────────────────────────────────────────────
+
+function fmt$(v) {
+  if (v >= 1e6) return '$' + (v/1e6).toFixed(2) + 'M';
+  if (v >= 1e3) return '$' + v.toLocaleString('en-US', {maximumFractionDigits: 0});
+  return '$' + v.toFixed(2);
+}
+
+function zoneLabel(ratio) {
+  if (ratio < 1)   return { label: 'BELOW CVDD — Historic buy zone', color: '#22c55e' };
+  if (ratio < 2)   return { label: 'Recovery / early bull',           color: '#26c6da' };
+  if (ratio < 4)   return { label: 'Bull market',                     color: '#f59e0b' };
+  return               { label: 'Extended bull / high caution',       color: '#ef4444' };
+}
+
+function updateStats(data) {
+  const last = data.prices.length - 1;
+  const price = data.prices[last];
+  const cv    = data.cvdd[last];
+  const ratio = data.ratio[last];
+
+  document.getElementById('stat-price').textContent = fmt$(price);
+  document.getElementById('stat-cvdd').textContent  = fmt$(cv);
+  document.getElementById('stat-ratio').textContent = ratio.toFixed(2) + 'x';
+
+  const zone = zoneLabel(ratio);
+  const ratioEl = document.getElementById('stat-ratio');
+  ratioEl.style.color = zone.color;
+  document.getElementById('stat-zone').textContent = zone.label;
+  document.getElementById('stat-zone').style.color = zone.color;
+
+  // All-time low ratio
+  let minRatio = Infinity, minIdx = 0;
+  for (let i = 0; i < data.ratio.length; i++) {
+    if (data.ratio[i] < minRatio) { minRatio = data.ratio[i]; minIdx = i; }
+  }
+  document.getElementById('stat-atl').textContent =
+    minRatio.toFixed(2) + 'x';
+  document.getElementById('stat-atl').style.color = '#22c55e';
+  document.getElementById('stat-atl-date').textContent =
+    data.dates[minIdx].toLocaleDateString('en-US', { year:'numeric', month:'short', day:'numeric' });
+
+  document.getElementById('last-update').textContent =
+    'Updated ' + new Date().toLocaleTimeString();
+}
+
+// ── Range buttons ──────────────────────────────────────────────────────────
+
+function setRange(range) {
+  activeRange = range;
+  ['3y','5y','all'].forEach(r =>
+    document.getElementById('btn-'+r).classList.toggle('active', r === range)
+  );
+  if (allData) renderChart(filterByRange(allData, range));
+}
+
+// ── Boot ───────────────────────────────────────────────────────────────────
+
+async function init() {
+  const overlay = document.getElementById('overlay');
+  try {
+    overlay.innerHTML = '<div class="spinner"></div><span>Fetching price history…</span>';
+
+    const [priceRaw, cddRaw] = await Promise.all([
+      fetchBlockchain('market-price'),
+      fetchCDD(),
+    ]);
+
+    overlay.innerHTML = '<div class="spinner"></div><span>Computing CVDD…</span>';
+
+    const cvddRaw = computeCVDD(cddRaw);
+    allData = mergeByDate(priceRaw, cvddRaw);
+
+    if (allData.dates.length === 0) throw new Error('No overlapping data returned');
+
+    overlay.style.display = 'none';
+    renderChart(filterByRange(allData, activeRange));
+    updateStats(allData);
+
+  } catch (err) {
+    overlay.innerHTML = `
+      <span class="error">⚠ Failed to load data</span>
+      <span style="font-size:12px;color:var(--muted)">${err.message}</span>
+      <button onclick="init()" style="
+        margin-top:8px;background:var(--border);border:1px solid var(--cvdd);
+        color:var(--text);padding:6px 16px;border-radius:5px;cursor:pointer;font-size:13px">
+        Retry
+      </button>`;
+    console.error(err);
+  }
+}
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Local backups (keep in local dev only)
+dashboard.py.bak
+dashboard_stable.py
+dashboard_v4_stable.py
+
+# Streamlit secrets (never commit)
+.streamlit/secrets.toml
+
+# Reports / generated output
+reports/
+
+# macOS
+.DS_Store
