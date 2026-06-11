@@ -89,6 +89,77 @@ def _fetch_binance_btc(start: str = "2014-01-01") -> pd.DataFrame:
     return df
 
 
+# ── Fetch: Coinbase (fallback when Binance is geo-blocked) ───────────────────
+
+def _fetch_coinbase_btc(start: str = "2015-07-20") -> pd.DataFrame:
+    """
+    Download BTC-USD daily OHLCV from Coinbase Exchange public REST API.
+    No API key required. Used as a fallback when Binance returns HTTP 451
+    (Binance geo-blocks cloud-provider / US IPs, e.g. Streamlit Cloud).
+
+    Coinbase returns up to 300 candles per request as
+    [time, low, high, open, close, volume], so we page in 300-day windows.
+    Drops the current incomplete candle.
+    """
+    import time as _time
+    import requests
+
+    url = "https://api.exchange.coinbase.com/products/BTC-USD/candles"
+    headers = {"User-Agent": "BDE/1.0 (+https://github.com/y5ym4h6r2n-spec/bde-v5)"}
+    end_cap = pd.Timestamp(datetime.now(timezone.utc).date())
+    cur = pd.Timestamp(start)
+    step = pd.Timedelta(days=300)
+    rows = []
+
+    while cur < end_cap:
+        seg_end = min(cur + step, end_cap)
+        resp = requests.get(
+            url,
+            params={
+                "granularity": 86400,
+                "start": cur.isoformat(),
+                "end": seg_end.isoformat(),
+            },
+            headers=headers,
+            timeout=30,
+        )
+        resp.raise_for_status()
+        rows.extend(resp.json())
+        cur = seg_end
+        _time.sleep(0.34)  # stay under Coinbase's public rate limit
+
+    if not rows:
+        raise RuntimeError("No data returned from Coinbase for BTC-USD")
+
+    df = pd.DataFrame(rows, columns=["time", "Low", "High", "Open", "Close", "Volume"])
+    df.index = pd.to_datetime(df["time"], unit="s").dt.tz_localize(None)
+    df.index.name = "Date"
+    df = df[["Open", "High", "Low", "Close", "Volume"]].astype(float)
+    df = df[~df.index.duplicated(keep="last")].sort_index()
+
+    today = pd.Timestamp(datetime.now(timezone.utc).date())
+    df = df[df.index < today]
+    return df
+
+
+def _fetch_btc(start: str = "2014-01-01") -> pd.DataFrame:
+    """
+    BTC fetch with automatic source fallback.
+
+    Tries Binance first (matches the historical cache and full pre-2017 range);
+    if Binance is unreachable — most commonly HTTP 451 from cloud/US IPs such as
+    Streamlit Community Cloud — falls back to Coinbase so the data still updates.
+    """
+    try:
+        return _fetch_binance_btc(start)
+    except Exception as e:
+        warnings.warn(
+            f"[BDE data] BTC: Binance fetch failed ({e}); falling back to Coinbase.",
+            stacklevel=3,
+        )
+        return _fetch_coinbase_btc()
+
+
 # ── Fetch: FRED ───────────────────────────────────────────────────────────────
 
 def _fetch_fred(series_id: str) -> pd.DataFrame:
@@ -266,7 +337,7 @@ def load_btc(refresh: bool = False) -> pd.DataFrame:
 
     Use df[df.reliable] for any statistics that must be credible.
     """
-    df = _load_or_fetch(BTC_CACHE, _fetch_binance_btc, "BTC", refresh=refresh)
+    df = _load_or_fetch(BTC_CACHE, _fetch_btc, "BTC", refresh=refresh)
     df["reliable"] = df.index >= RELIABLE_START
     return df
 
