@@ -1006,10 +1006,25 @@ def main():
     import time as _time
 
     # ── Header ────────────────────────────────────────────────────────────────
-    st.markdown(
-        "# ₿ BDE  <span style='font-size:0.65rem;color:#475569;font-weight:500'>v5</span>",
-        unsafe_allow_html=True,
-    )
+    _h_left, _h_right = st.columns([6, 1])
+    with _h_left:
+        st.markdown(
+            "# ₿ BDE  <span style='font-size:0.65rem;color:#475569;font-weight:500'>v5</span>",
+            unsafe_allow_html=True,
+        )
+    with _h_right:
+        if st.button("🔄 Refresh", use_container_width=True,
+                     help="Re-download the latest BTC/SPX/DXY data and clear caches"):
+            try:
+                load_btc(refresh=True)
+                load_spx(refresh=True)
+                load_dxy(refresh=True)
+            except Exception as _re:
+                st.warning(f"Data refresh hit an issue: {_re}")
+            st.cache_data.clear()          # drop cached data, engines, indicators
+            for _k in ("lp", "lt", "lt_ts"):
+                st.session_state.pop(_k, None)  # force live price re-fetch too
+            st.rerun()
 
     # Load all data
     with st.spinner("Loading…"):
