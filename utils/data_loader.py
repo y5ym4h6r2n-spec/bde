@@ -91,11 +91,19 @@ def _fetch_binance_btc(start: str = "2014-01-01") -> pd.DataFrame:
 
 # ── Fetch: Coinbase (fallback when Binance is geo-blocked) ───────────────────
 
-def _fetch_coinbase_btc(start: str = "2015-07-20") -> pd.DataFrame:
+def _fetch_coinbase_btc(start: str = "2017-01-01") -> pd.DataFrame:
     """
     Download BTC-USD daily OHLCV from Coinbase Exchange public REST API.
     No API key required. Used as a fallback when Binance returns HTTP 451
     (Binance geo-blocks cloud-provider / US IPs, e.g. Streamlit Cloud).
+
+    Starts at RELIABLE_START (2017-01-01), NOT Coinbase's full 2015 history.
+    Rationale: Coinbase BTC-USD goes back to mid-2015, but pulling that far
+    makes the cycle detector add a spurious pre-2017 cycle (Dec-2017 top with a
+    truncated ~$368 "bottom") that (a) rests on data the loader itself flags
+    LOW_QUALITY and (b) doesn't exist when running on Binance (whose BTCUSDT
+    market only starts Aug-2017). Capping here keeps Cloud output identical to
+    local and out of the unreliable pre-2017 range.
 
     Coinbase returns up to 300 candles per request as
     [time, low, high, open, close, volume], so we page in 300-day windows.
