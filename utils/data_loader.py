@@ -150,22 +150,22 @@ def _fetch_coinbase_btc(start: str = "2017-01-01") -> pd.DataFrame:
     return df
 
 
-def _fetch_btc(start: str = "2014-01-01") -> pd.DataFrame:
+def _fetch_btc(start: str = "2017-01-01") -> pd.DataFrame:
     """
-    BTC fetch with automatic source fallback.
+    BTC fetch — ONE deterministic source for every environment.
 
-    Tries Binance first (matches the historical cache and full pre-2017 range);
-    if Binance is unreachable — most commonly HTTP 451 from cloud/US IPs such as
-    Streamlit Community Cloud — falls back to Coinbase so the data still updates.
+    Uses Coinbase BTC-USD (capped at 2017-01-01) on all hosts. Coinbase is the
+    only no-key source reachable everywhere we run: local machines AND cloud
+    hosts. (Binance returns HTTP 451 to cloud/US IPs such as Streamlit Cloud, so
+    using it locally would make local and Cloud diverge — different exchange,
+    different start date, different cycle multiples.) Pinning a single source on
+    every host guarantees local and Cloud produce identical history and
+    therefore identical cycle/returns stats.
+
+    `_fetch_binance_btc` is kept above for reference/manual use but is no longer
+    in the automatic path, to avoid source-dependent divergence across domains.
     """
-    try:
-        return _fetch_binance_btc(start)
-    except Exception as e:
-        warnings.warn(
-            f"[BDE data] BTC: Binance fetch failed ({e}); falling back to Coinbase.",
-            stacklevel=3,
-        )
-        return _fetch_coinbase_btc()
+    return _fetch_coinbase_btc(start)
 
 
 # ── Fetch: FRED ───────────────────────────────────────────────────────────────
