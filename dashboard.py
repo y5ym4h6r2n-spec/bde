@@ -1,6 +1,16 @@
 """
-BDE v5 Dashboard — Modernized
+BDE v6 Dashboard — Modernized
 ================================
+Carried over from BDE_v5's dashboard.py as-is (only version labels updated
+below). It runs correctly against v6 engines — the action/decision, position,
+and every v5-era vote it displays are genuinely computed by v6's logic — but
+it does NOT yet display the six v6-only additions (funding rate vote,
+ETH/BTC alt-season vote, cycle-relative Power Law Z vote, cycle-relative
+Puell vote, the EXCEPTIONAL step-down, or the Fragility-as-booster override).
+Those are visible via `python app.py` / `python app.py --date YYYY-MM-DD`
+on the command line, or in engines/opportunity.py's and engines/euphoria.py's
+__str__ output, until this dashboard gets a proper v6 UI pass.
+
 Run locally:  streamlit run dashboard.py
 Rollback:     cp dashboard_stable.py dashboard.py
 
@@ -42,7 +52,7 @@ from config import (
 # ── Page config ───────────────────────────────────────────────────────────────
 
 st.set_page_config(
-    page_title="BDE v5",
+    page_title="BDE v6",
     page_icon="₿",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -570,13 +580,18 @@ def engine_tabs(o, c, f, e, eu, cy, ind):
                 ("ATH Drawdown",  f"{o.ath_drawdown_pct:.1%}",                               None),
                 ("RP (365d SMA)", f"${o.realized_price:,.0f}",                               None),
                 ("RP depth",      f"{o.realized_depth_pct:.1%}",                             None),
-                ("RP duration",   f"{o.realized_duration_days}d",                             o.realized_duration_vote),
+                ("RP time/depth", f"{o.realized_below_pct:.0%} of 200d below · {o.realized_depth_pct:.0%}", o.realized_duration_vote),
                 ("200 WMA",       f"${o.wma_200:,.0f}",                                      o.wma_200_vote),
                 ("Puell",         f"{o.puell_value:.2f}" if o.puell_value else "N/A",        o.puell_vote),
                 ("Fear & Greed",  f"{o.fng_value} ({o.fng_label})" if o.fng_value else "N/A",o.fng_vote),
+                ("PL Z vs cycle low", f"{o.power_law_z:.2f} / {o.cycle_min_power_law_z:.2f}" if o.cycle_min_power_law_z is not None else "N/A", o.power_law_relative_vote),
+                ("Puell vs cycle low", f"{o.puell_value:.2f} / {o.cycle_min_puell:.2f}" if (o.puell_value and o.cycle_min_puell) else "N/A", o.puell_relative_vote),
             ]:
                 a,b,c_ = st.columns([3,4,1])
                 a.caption(lbl); b.caption(val); c_.markdown(vote_icon(vote), unsafe_allow_html=True)
+            st.caption("Context only (not scored since v6.1): "
+                       f"14d funding negative: {o.funding_rate_vote} · "
+                       f"BTC beating ETH (45d): {o.dominance_vote}")
         with r:
             st.caption("Power Law Z — 1yr"); st.plotly_chart(sparkline(ind["plz"],C_PURPLE,ref=-1.0), use_container_width=True)
             st.caption("Puell — 1yr");       st.plotly_chart(sparkline(ind["puell"],C_TEAL,ref=0.5),  use_container_width=True)
@@ -967,15 +982,19 @@ def date_explorer(btc, opp_e, conf_e, frag_e, env_e, euph_e, cyc_e, history=None
         # date — signals on this exact day are what we want to see fire, so they
         # must not be included in the starting position state.
         hist_pos = "FLAT"
+        hist_entry = None
         if history:
             for sig in history.get("signals", []):
                 if pd.Timestamp(sig["date"]) >= ts:
                     break
                 if sig["type"] == "BUY":
                     hist_pos = "LONG"
+                    hist_entry = sig["date"]
                 elif sig["type"] == "SELL":
                     hist_pos = "FLAT"
-        d_ = DecisionEngine().decide(o_, c_, f_, e_, eu_, cy_, position=hist_pos)
+                    hist_entry = None
+        d_ = DecisionEngine().decide(o_, c_, f_, e_, eu_, cy_, position=hist_pos,
+                                     entry_date=hist_entry)
         ac = ACTION_COLOR.get(d_.action, C_GRAY)
         l, r = st.columns([1,2])
         with l:
@@ -1009,7 +1028,7 @@ def main():
     _h_left, _h_right = st.columns([6, 1])
     with _h_left:
         st.markdown(
-            "# ₿ BDE  <span style='font-size:0.65rem;color:#475569;font-weight:500'>v5</span>",
+            "# ₿ BDE  <span style='font-size:0.65rem;color:#475569;font-weight:500'>v6</span>",
             unsafe_allow_html=True,
         )
     with _h_right:
@@ -1110,7 +1129,8 @@ def main():
     eu = euph_e.evaluate();  cy = cyc_e.evaluate()
 
     position = history["current_position"]["state"]
-    d        = DecisionEngine().decide(o, c, f, e, eu, cy, position=position)
+    d        = DecisionEngine().decide(o, c, f, e, eu, cy, position=position,
+                                       entry_date=history["current_position"].get("entry_date"))
 
     # ── Build cycle_tops from engine (no hardcoding) ──────────────────────────
     cycle_tops = {}
@@ -1673,7 +1693,7 @@ def main():
     st.markdown("<hr>", unsafe_allow_html=True)
     st.markdown(
         f'<div style="font-size:0.68rem;color:#334155;text-align:center">'
-        f'BDE v5  ·  {len(history["signals"])} signals through {history["data_through"]}'
+        f'BDE v6  ·  {len(history["signals"])} signals through {history["data_through"]}'
         f'  ·  Not financial advice.'
         f'</div>',
         unsafe_allow_html=True)

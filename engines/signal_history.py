@@ -24,7 +24,8 @@ import os
 import numpy as np
 import pandas as pd
 
-from config import BACKTEST_START, SIGNAL_HISTORY_CACHE_FILE
+import warnings
+from config import BACKTEST_START, SIGNAL_HISTORY_CACHE_FILE, ENGINE_VERSION
 
 _CACHE_FILE = os.path.join(os.path.dirname(__file__), "..", SIGNAL_HISTORY_CACHE_FILE)
 
@@ -82,10 +83,13 @@ def _run_days(
             e  = env.evaluate(date)
             eu = euph.evaluate(date)
             cy = cycle.evaluate(date)
-        except Exception:
+        except Exception as exc:
+            # v6.1: never skip a day silently — a skipped day can hide a signal.
+            warnings.warn(f"[BDE] {date.date()} skipped in signal replay: {exc!r}")
             continue
 
-        decision = dec.decide(o, c, f, e, eu, cy, position=position)
+        decision = dec.decide(o, c, f, e, eu, cy, position=position,
+                              entry_date=entry_date)
 
         # Reset alert_active if we move into a new halving cycle (new top confirmed).
         # This ensures distinct future bear episodes each get their own alert marker.
@@ -306,6 +310,7 @@ def _full_rebuild(btc, spx, dxy) -> dict:
     )
     stats = _compute_stats(trades, btc["Close"])
     return {
+        "engine_version":   ENGINE_VERSION,
         "generated_at":     str(pd.Timestamp.today().date()),
         "data_through":     str(btc.index[-1].date()),
         "signals":          signals,
@@ -345,6 +350,7 @@ def _incremental_update(cache: dict, btc, spx, dxy) -> dict:
     )
     stats = _compute_stats(trades, btc["Close"])
     return {
+        "engine_version":   ENGINE_VERSION,
         "generated_at":     str(pd.Timestamp.today().date()),
         "data_through":     str(btc.index[-1].date()),
         "signals":          all_signals,
@@ -369,6 +375,9 @@ def _load_cache() -> dict | None:
             data = json.load(f)
         # Validate required keys — treat incomplete/corrupt cache as missing
         if not all(k in data for k in ("data_through", "signals", "current_position", "trades")):
+            return None
+        # v6.1: a cache built by different engine logic is rebuilt from scratch.
+        if data.get("engine_version") != ENGINE_VERSION:
             return None
         return data
     except (FileNotFoundError, json.JSONDecodeError):

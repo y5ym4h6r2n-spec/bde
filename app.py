@@ -84,10 +84,13 @@ def evaluate_date(date, opp_e, conf_e, frag_e, env_e, euph_e, dec_e, alloc_e, cy
     if btc is not None and spx is not None and dxy is not None:
         history  = load_signal_history(btc, spx, dxy)
         position = history["current_position"]["state"]
+        entry_dt = history["current_position"].get("entry_date")
     else:
         position = "FLAT"
+        entry_dt = None
 
-    decision   = dec_e.decide(opp, conf, frag, env, euph, cyc, position=position)
+    decision   = dec_e.decide(opp, conf, frag, env, euph, cyc, position=position,
+                              entry_date=entry_dt)
     allocation = alloc_e.allocate(decision)
 
     print(decision)

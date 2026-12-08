@@ -61,6 +61,20 @@ v3 changes:
     was unreachable and has been removed to avoid confusion.
   - Added sell_window_expired flag and explicit warning when LONG position
     passes day 850 post-halving without a confirmed top.
+
+v6 changes:
+  - EXCEPTIONAL step-down: BEAR_MARKET (>=365d since top) now accepts a
+    STRONG opportunity once BEAR_MARKET_STRONG_STEPDOWN_DAYS (450d) has
+    passed, instead of requiring EXCEPTIONAL all the way to day 550
+    (where ACCUMULATION phase's looser criteria take over anyway). Closes
+    the day-365-to-550 EXCEPTIONAL-only cliff identified in the June 2026
+    stress-test report.
+  - Fragility-as-confirmation-booster: within BEAR_MARKET, a STRONG
+    opportunity combined with a FRAGILE fragility read (2+/3 hostile macro
+    conditions) is treated as EXCEPTIONAL-equivalent, independent of the
+    step-down day count. Neither v6 change touches the emergency override's
+    stricter Power Law Z<-1.3 condition — both are new paths into the
+    *standard* BEAR_MARKET gate only.
 """
 
 from __future__ import annotations
@@ -83,6 +97,7 @@ from config import (
     EMERGENCY_MIN_RP_DURATION_DAYS,
     EMERGENCY_MAX_POWER_LAW_Z,
     BEAR_MARKET_BUY_MIN_DAYS,
+    BEAR_MARKET_STRONG_STEPDOWN_DAYS,
 )
 
 
@@ -147,6 +162,7 @@ class DecisionEngine:
         euph: EuphoriaResult | None = None,
         cyc:  CycleResult   | None = None,
         position: str = "FLAT",   # "FLAT" or "LONG"
+        entry_date: pd.Timestamp | None = None,   # v6.1: date the open LONG was entered
     ) -> DecisionResult:
 
         suppressors = []
@@ -209,7 +225,13 @@ class DecisionEngine:
                 cond_a = False
                 if cyc is not None and cyc.top_confirmed_date is not None:
                     if (cyc.last_top_date is not None and
-                            cyc.last_top_date > cyc.last_halving):
+                            cyc.last_top_date > cyc.last_halving and
+                            # v6.1 fix: the confirmed top must come AFTER the
+                            # entry. Without this, any BUY made inside the
+                            # 400-850d sell window (e.g. an early bear entry)
+                            # was sold the next day on the PREVIOUS cycle's top.
+                            (entry_date is None or
+                             cyc.last_top_date > pd.Timestamp(entry_date))):
                         cond_a = True
 
                 # Condition B: Euphoria SELL + price confirmation (2017-style cycles)
@@ -387,15 +409,61 @@ class DecisionEngine:
                             action="WAIT", suppressors=suppressors, position=position,
                         )
                 if cyc.days_since_top is not None and opp.opportunity_level != "EXCEPTIONAL":
-                    suppressors.append(
-                        f"CYCLE=BEAR_MARKET ({cyc.days_since_top}d since top, ≥{BEAR_MARKET_BUY_MIN_DAYS}d) — need EXCEPTIONAL opp, got {opp.opportunity_level}"
+                    dst = cyc.days_since_top
+
+                    # ── v6: Fragility-as-confirmation-booster ──────────────────
+                    # STRONG opportunity + FRAGILE macro (2+/3 hostile
+                    # conditions) is treated as EXCEPTIONAL-equivalent for this
+                    # gate. Extreme macro hostility at a multi-month low has
+                    # historically confirmed a bottom, not argued for waiting —
+                    # the same reasoning that already demoted Fragility from a
+                    # hard suppressor to informational-only elsewhere in this
+                    # engine. See config.py for the full rationale. Does NOT
+                    # touch the emergency override above (different gate,
+                    # different, stricter Power Law Z condition).
+                    fragility_boost = (
+                        opp.opportunity_level == "STRONG" and
+                        frag is not None and frag.fragile
                     )
-                    return DecisionResult(
-                        date=opp.date, close=opp.close,
-                        opportunity=opp, confirmation=conf, fragility=frag,
-                        environment=env, euphoria=euph, cycle=cyc,
-                        action="WAIT", suppressors=suppressors, position=position,
+
+                    # ── v6: EXCEPTIONAL step-down ───────────────────────────────
+                    # Closes the day-365-to-550 cliff: after
+                    # BEAR_MARKET_STRONG_STEPDOWN_DAYS since the confirmed top,
+                    # STRONG alone clears this gate instead of requiring
+                    # EXCEPTIONAL. See config.py for rationale and the day
+                    # chosen (450, partway between the 365 and 550 gates).
+                    stepdown_ok = (
+                        dst >= BEAR_MARKET_STRONG_STEPDOWN_DAYS and
+                        opp.opportunity_level == "STRONG"
                     )
+
+                    if fragility_boost or stepdown_ok:
+                        reason = []
+                        if fragility_boost:
+                            reason.append(
+                                f"Fragility=FRAGILE ({frag.hostile_count}/3 hostile) "
+                                f"boosts STRONG opp to EXCEPTIONAL-equivalent"
+                            )
+                        if stepdown_ok:
+                            reason.append(
+                                f"{dst}d since top (≥{BEAR_MARKET_STRONG_STEPDOWN_DAYS}d "
+                                f"step-down) accepts STRONG opp"
+                            )
+                        suppressors.append(
+                            f"CYCLE=BEAR_MARKET STRONG-gate override (v6) — {' & '.join(reason)}"
+                        )
+                        # Falls through to base BUY criteria below — do not
+                        # return WAIT here.
+                    else:
+                        suppressors.append(
+                            f"CYCLE=BEAR_MARKET ({dst}d since top, ≥{BEAR_MARKET_BUY_MIN_DAYS}d) — need EXCEPTIONAL opp, got {opp.opportunity_level}"
+                        )
+                        return DecisionResult(
+                            date=opp.date, close=opp.close,
+                            opportunity=opp, confirmation=conf, fragility=frag,
+                            environment=env, euphoria=euph, cycle=cyc,
+                            action="WAIT", suppressors=suppressors, position=position,
+                        )
 
         # Base BUY criteria
         opp_score  = {"NONE": 0, "WEAK": 1, "MODERATE": 2, "STRONG": 3, "EXCEPTIONAL": 4}[opp.opportunity_level]

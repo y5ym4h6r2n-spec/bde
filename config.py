@@ -1,5 +1,5 @@
 """
-BDE v4 — Central Configuration
+BDE v6 — Central Configuration
 ================================
 All engine thresholds live here. Edit this file to tune the system
 without hunting through individual engine files.
@@ -13,6 +13,13 @@ Sections:
     ENVIRONMENT  — regime classification thresholds
     DECISION     — buy/sell gate parameters
     SIGNAL_HISTORY — walk-forward simulation settings
+    EXTERNAL API KEYS
+
+v6 changes from v5 — see reports/BDE_v6_changelog.md for full rationale and
+backtest evidence for every item below. Short version: everything under
+"v6 NEW" comments is additive (new thresholds for new votes/logic); nothing
+that existed in v5 was deleted, so a v5 config diffed against this one will
+mostly look like insertions.
 """
 
 import pandas as pd
@@ -45,6 +52,30 @@ OPP_LEVEL_THRESHOLDS = {
     "STRONG":      0.50,   # ratio >= 0.50
     "EXCEPTIONAL": 0.75,   # ratio >= 0.75
 }
+# Unchanged from v5. With more possible votes (5 -> 9 in v6) these ratios are
+# still what decide EXCEPTIONAL — a wider vote pool means slightly finer
+# granularity per vote, not a change in what fraction is required.
+
+# v6 NEW — realized-duration softened from a hard consecutive-day streak to
+# a rolling %-of-window measure. One green day no longer resets months of
+# accumulated "sustained bear" evidence — see engines/opportunity.py.
+REALIZED_BELOW_PCT_WINDOW    = 200    # trailing days considered
+REALIZED_BELOW_PCT_THRESHOLD = 0.85   # >=85% of that window below RP votes
+
+# v6.1: the realized-price vote ALSO fires when price is at least this far below
+# the RP proxy. Fixes the 200-day memory problem: after a rally above RP (e.g.
+# Sep-Nov 2026) the time-below share cannot reach 85% for months, even with
+# price 30-40% below RP. No effect on 2018/2022 signals (logic-based, not
+# validated in-sample).
+REALIZED_DEPTH_VOTE = -0.20
+
+# v6 NEW — cycle-relative valuation votes. Vote fires when the current
+# reading is within this buffer of the CURRENT halving cycle's own realized
+# minimum so far ("as capitulated as this cycle has gotten"), independent of
+# whether that number would count as capitulation by 2018/2022 standards.
+# Additive to the absolute votes above, not a replacement.
+CYCLE_RELATIVE_PL_Z_BUFFER   = 0.20   # z-score units (additive, PL_Z can be negative)
+CYCLE_RELATIVE_PUELL_BUFFER  = 0.15   # 15% above this cycle's realized Puell low
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -78,6 +109,12 @@ EUPHORIA_SELL_THRESHOLD   = 4    # 4+ signals → SELL
 CYCLE_DIVERGENCE_INDICATOR_THRESHOLD = 0.30   # indicator must be 30%+ below cycle peak
 CYCLE_DIVERGENCE_MIN_COUNT           = 3      # at least 3 of 4 indicators must qualify
 CYCLE_DIVERGENCE_ATH_BUFFER          = 0.10   # price must be within 10% of cycle ATH
+
+# v6 NEW — funding rate and ETH/BTC euphoria-side votes. Thresholds for these
+# actually live in utils/funding_rate.py (FUNDING_EXTREME_POSITIVE) and
+# utils/relative_strength.py (RS_ALT_SEASON_THRESHOLD) since both modules are
+# self-contained data+threshold units — kept together rather than split
+# across this file and theirs. Referenced here for discoverability only.
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -201,6 +238,30 @@ EMERGENCY_MAX_POWER_LAW_Z       = -1.3
 # Days since ATH (actual top) required before standard bear market BUY allowed
 BEAR_MARKET_BUY_MIN_DAYS = 365
 
+# v6 NEW — closes the gap between BEAR_MARKET (requires EXCEPTIONAL) and
+# ACCUMULATION (requires only STRONG, but not until day 550). Without this,
+# a cycle that stays STRONG-but-never-EXCEPTIONAL for the ~185-day window
+# between day 365 and day 550 gets zero buys in that entire stretch even
+# though it's sitting on the exact conditions the system will eventually
+# accept anyway once day 550 arrives. After this many days since the
+# confirmed top, BEAR_MARKET accepts STRONG instead of requiring EXCEPTIONAL.
+# Chosen partway between the two existing gates (365 and 550) rather than at
+# either edge — see BDE_v6_changelog.md for the walk-forward comparison
+# against v5 on the two completed cycles.
+BEAR_MARKET_STRONG_STEPDOWN_DAYS = 450
+
+# v6 NEW — Fragility-as-confirmation-booster (June 2026 report recommendation
+# #8, previously "Discuss", now implemented). When Opportunity is STRONG but
+# not EXCEPTIONAL, and Fragility reads FRAGILE (>=2/3 hostile macro
+# conditions — see FRAGILITY_FRAGILE_THRESHOLD above), treat that as
+# equivalent to EXCEPTIONAL for the BEAR_MARKET gate. Rationale carried over
+# unchanged from the report: extreme macro hostility at a multi-month low is
+# historically confirmation of a bottom, not a reason to wait further —
+# that's exactly why Fragility was demoted from hard suppressor to
+# informational-only in the first place. This does NOT touch the emergency
+# override's stricter Power Law Z<-1.3 condition — it only affects the
+# standard BEAR_MARKET gate.
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # SIGNAL HISTORY (walk-forward backtest)
@@ -208,6 +269,11 @@ BEAR_MARKET_BUY_MIN_DAYS = 365
 
 BACKTEST_START = pd.Timestamp("2017-01-01")
 SIGNAL_HISTORY_CACHE_FILE = "signal_history.json"
+
+# v6.1: engine version stamped into the signal-history cache. A cache built by
+# a different version is discarded and fully rebuilt, so history always matches
+# the code that is running. Bump this whenever decision logic changes.
+ENGINE_VERSION = "6.1"
 
 # Recent signal alert window (days) shown in dashboard header
 RECENT_SIGNAL_ALERT_DAYS = 30

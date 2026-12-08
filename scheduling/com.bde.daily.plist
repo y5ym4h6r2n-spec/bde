@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  BDE daily run at 08:15 local time (the daily BTC candle closes 00:00 UTC).
+  Install (one time, in Terminal):
+    cp "$HOME/Library/Mobile Documents/com~apple~CloudDocs/Documents/Claude/Projects/Bitcoin Trading System/BDE_v6/scheduling/com.bde.daily.plist" ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/com.bde.daily.plist
+  Test now:   launchctl start com.bde.daily
+  Remove:     launchctl unload ~/Library/LaunchAgents/com.bde.daily.plist
+  If the Mac is asleep at 08:15, launchd runs the job when it wakes.
+  Note: the folder is in iCloud Drive. Keep it downloaded on this Mac
+  (Finder: right-click BDE_v6 > Keep Downloaded) or the job cannot read the code.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.bde.daily</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd "$HOME/Library/Mobile Documents/com~apple~CloudDocs/Documents/Claude/Projects/Bitcoin Trading System/BDE_v6" &amp;&amp; (./venv/bin/python run_daily.py || python3 run_daily.py)</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>15</integer></dict>
+  <key>StandardOutPath</key><string>/tmp/bde_daily.log</string>
+  <key>StandardErrorPath</key><string>/tmp/bde_daily.err</string>
+</dict>
+</plist>

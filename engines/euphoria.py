@@ -1,5 +1,5 @@
 """
-BDE Euphoria Engine
+BDE Euphoria Engine — v6
 ===================
 Purpose: Detect when Bitcoin is approaching cycle top territory.
 Question: "Is BTC dangerously overvalued? Should we be distributing?"
@@ -18,6 +18,31 @@ Indicators (each True = expensive / distribute signal):
                             This has called every major BTC top within days.
                             It is the single most reliable top indicator we have.
 6. Fear & Greed           — extreme greed ≥ 70
+7. Funding rate           — v6 NEW, mirrors the buy-side addition. Persistent
+                            strongly positive funding (over-levered longs
+                            paying to stay long) for 14+ days. Same honest
+                            caveat as the buy side: no free source has deep
+                            history reaching 2018 or cleanly through
+                            2021/22 — see utils/funding_rate.py. Degrades to
+                            None (uncounted) when data is unavailable.
+8. ETH/BTC alt season     — v6 NEW. Sharp ETH outperformance vs BTC over a
+                            trailing window — the mirror of the buy-side
+                            dominance-proxy vote. Capital rotating hard into
+                            the largest alt has historically been a late-bull
+                            tell ("alt season"). Substitute for true altcoin-
+                            season breadth data — see utils/relative_strength.py
+                            for why (the intended free dominance API now
+                            requires a paid plan).
+
+v6 note on REDUCE/SELL thresholds: EUPHORIA_REDUCE_THRESHOLD (2) and
+EUPHORIA_SELL_THRESHOLD (4) are absolute vote counts, not ratios like the
+Opportunity side. Adding two more possible votes (7 -> 9) does not change
+those counts, so it now takes a slightly smaller share of available votes to
+reach the same absolute bar. Left unchanged deliberately, on the same logic
+as the buy-side additions: if a future top is "quieter" than 2021/2025 on
+the original absolute-magnitude signals, funding rate and ETH/BTC give two
+more independent paths to the same tested SELL threshold rather than
+depending on a bigger, more precisely-calibrated vote pool to compensate.
 
 Pi Cycle Top explanation:
     When the 111-day moving average crosses above twice the 350-day
@@ -61,6 +86,8 @@ import pandas as pd
 from dataclasses import dataclass
 from utils.indicators import calc_sma, calc_rsi, calc_power_law_deviation_walkforward
 from utils.fear_greed import load_fear_greed
+from utils.funding_rate import load_funding_rate, FUNDING_PERSIST_DAYS, FUNDING_EXTREME_POSITIVE
+from utils.relative_strength import load_eth, calc_eth_btc_relative_strength
 from config import (
     POWER_LAW_Z_EXPENSIVE,
     PRICE_200DMA_EXTENSION_THRESHOLD,
@@ -94,6 +121,8 @@ class EuphoriaResult:
     pi_cycle_vote: bool
     fng_vote: bool | None           # None if data unavailable
     cycle_divergence_vote: bool     # price near cycle ATH, indicators cooling from cycle peak
+    funding_rate_vote: bool | None       # v6 NEW — None if data unavailable
+    alt_season_vote: bool | None         # v6 NEW — None if data unavailable
 
     # Raw values
     power_law_z: float
@@ -102,6 +131,8 @@ class EuphoriaResult:
     realized_price_proxy: float
     realized_ratio: float           # close / realized_price_proxy
     dma_111: float                  # 111-day MA (used in Pi Cycle numerator)
+    funding_rate_avg_14d: float | None   # v6 NEW — 14-day rolling avg funding rate
+    eth_btc_change_45d: float | None     # v6 NEW — ETH/BTC ratio % change over 45d
 
     # Cycle-divergence context
     cycle_ath: float                # rolling ATH since current halving
@@ -123,6 +154,7 @@ class EuphoriaResult:
             self.weekly_rsi_vote, self.realized_ratio_vote,
             self.pi_cycle_vote, self.fng_vote,
             self.cycle_divergence_vote,
+            self.funding_rate_vote, self.alt_season_vote,
         ] if v is not None)
 
     @property
@@ -132,6 +164,7 @@ class EuphoriaResult:
             self.weekly_rsi_vote, self.realized_ratio_vote,
             self.pi_cycle_vote, self.fng_vote,
             self.cycle_divergence_vote,
+            self.funding_rate_vote, self.alt_season_vote,
         ] if v is True)
 
     @property
@@ -172,6 +205,14 @@ class EuphoriaResult:
     def __str__(self) -> str:
         ext_pct = self.extension_200dma_pct * 100
         fng_str = f"{'✓ EXTREME GREED' if self.fng_vote else '· ok'}" if self.fng_vote is not None else "N/A"
+        funding_str = (
+            f"{self.funding_rate_avg_14d*100:.3f}%/8h avg → {'✓ OVERLEVERED LONGS' if self.funding_rate_vote else '· ok'}"
+            if self.funding_rate_vote is not None else "N/A (no data)"
+        )
+        alt_season_str = (
+            f"{self.eth_btc_change_45d*100:+.1f}% ETH/BTC 45d → {'✓ ALT SEASON' if self.alt_season_vote else '· ok'}"
+            if self.alt_season_vote is not None else "N/A (no data)"
+        )
         lines = [
             f"Euphoria Engine [{self.date.date()}]",
             f"  State:              {self.state} ({self.votes_yes}/{self.votes_available} signals)",
@@ -187,6 +228,8 @@ class EuphoriaResult:
             f"  Cycle divergence:   {self.cycle_divergence_count}/4 indicators cooling  "
             f"price {'within' if self.price_near_cycle_ath else 'below'} 10% of cycle ATH ${self.cycle_ath:,.0f}"
             f"  → {'✓ DISTRIBUTION PATTERN' if self.cycle_divergence_vote else '· ok'}",
+            f"  Funding rate (v6):  {funding_str}",
+            f"  ETH/BTC alt (v6):   {alt_season_str}",
         ]
         return "\n".join(lines)
 
@@ -241,6 +284,33 @@ class EuphoriaEngine:
             df["fng_value"] = fng_df["fng_value"].reindex(df.index, method="ffill")
         except Exception:
             df["fng_value"] = None
+
+        # ── v6: Funding rate (persistent strongly-positive = overleveraged longs) ──
+        try:
+            funding_df = load_funding_rate()
+            if funding_df is not None and not funding_df.empty:
+                funding_daily = funding_df["funding_rate"].reindex(df.index, method="ffill")
+                df["funding_rate_avg_14d"] = funding_daily.rolling(
+                    FUNDING_PERSIST_DAYS, min_periods=FUNDING_PERSIST_DAYS
+                ).mean()
+            else:
+                df["funding_rate_avg_14d"] = np.nan
+        except Exception as e:
+            print(f"[BDE euphoria] Funding rate unavailable ({e}) — funding_rate_vote will be None.")
+            df["funding_rate_avg_14d"] = np.nan
+
+        # ── v6: ETH/BTC alt season (mirror of the buy-side dominance proxy) ────────
+        try:
+            eth_df = load_eth()
+            rs_df = calc_eth_btc_relative_strength(close, eth_df["Close"])
+            df["eth_btc_ratio"] = rs_df["eth_btc_ratio"].reindex(df.index)
+            df["eth_btc_change_45d"] = rs_df["rs_change_45d"].reindex(df.index)
+            df["alt_season"] = rs_df["alt_season"].reindex(df.index)
+        except Exception as e:
+            print(f"[BDE euphoria] ETH/BTC relative strength unavailable ({e}) — alt_season_vote will be None.")
+            df["eth_btc_ratio"] = np.nan
+            df["eth_btc_change_45d"] = np.nan
+            df["alt_season"] = None
 
         # ── Cycle-relative peak tracking (walk-forward, per halving cycle) ────
         # For each date, track the rolling maximum of price and each euphoria
@@ -332,6 +402,17 @@ class EuphoriaEngine:
         fng_val = int(fng_raw) if fng_raw is not None and not pd.isna(fng_raw) else None
         fng_vote = (fng_val >= FNG_EXTREME_GREED) if fng_val is not None else None
 
+        # ── v6: Funding rate vote — sustained strongly-positive funding ────────
+        funding_raw = row.get("funding_rate_avg_14d")
+        funding_avg = float(funding_raw) if funding_raw is not None and not pd.isna(funding_raw) else None
+        funding_vote = (funding_avg > FUNDING_EXTREME_POSITIVE) if funding_avg is not None else None
+
+        # ── v6: ETH/BTC alt-season vote ─────────────────────────────────────────
+        alt_raw = row.get("eth_btc_change_45d")
+        eth_btc_chg = float(alt_raw) if alt_raw is not None and not pd.isna(alt_raw) else None
+        alt_season_raw = row.get("alt_season")
+        alt_season_vote = bool(alt_season_raw) if alt_season_raw is not None and not pd.isna(alt_season_raw) else None
+
         # Days since most recent halving
         from engines.cycle import HALVINGS
         past = [h for h in HALVINGS if h <= date]
@@ -372,6 +453,8 @@ class EuphoriaEngine:
             pi_cycle_vote=pi,
             fng_vote=fng_vote,
             cycle_divergence_vote=cycle_divergence_vote,
+            funding_rate_vote=funding_vote,
+            alt_season_vote=alt_season_vote,
             days_since_halving=days_since_halving,
             power_law_z=power_z,
             extension_200dma_pct=ext,
@@ -379,6 +462,8 @@ class EuphoriaEngine:
             realized_price_proxy=real_px,
             realized_ratio=real_ratio,
             dma_111=dma_111,
+            funding_rate_avg_14d=funding_avg,
+            eth_btc_change_45d=eth_btc_chg,
             wma_350_approx=wma_350,
             cycle_ath=c_ath,
             cycle_divergence_count=below_count,
@@ -403,6 +488,8 @@ class EuphoriaEngine:
                 "weekly_rsi_vote": r.weekly_rsi_vote,
                 "realized_ratio_vote": r.realized_ratio_vote,
                 "pi_cycle_vote": r.pi_cycle_vote,
+                "funding_rate_vote": r.funding_rate_vote,
+                "alt_season_vote": r.alt_season_vote,
                 "power_law_z": r.power_law_z,
                 "weekly_rsi": r.weekly_rsi,
                 "realized_ratio": r.realized_ratio,

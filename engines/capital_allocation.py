@@ -22,6 +22,23 @@ allocation size because:
    are features, not bugs — they confirm capitulation).
 2. Regime adjustments of ±5-10% are noise relative to the signal uncertainty.
 3. The state machine already prevents double-buying (LONG → BUY is ignored).
+
+v6 note — staged sizing now reaches BEAR_MARKET too:
+STAGED_ENTRY is keyed purely by opportunity_level, not by cycle phase, and
+always has been — allocate() just looks up decision.opportunity.opportunity_
+level and applies whatever the dict says for any action=="BUY". In v5 this
+was ACCUMULATION-only in practice (not by code gating, but because v5's
+DecisionEngine only ever let a STRONG-not-EXCEPTIONAL opportunity reach a
+BUY action during ACCUMULATION — BEAR_MARKET required EXCEPTIONAL outright).
+v6's decision.py adds two new paths for a STRONG opportunity to clear the
+BEAR_MARKET gate (the EXCEPTIONAL step-down after
+BEAR_MARKET_STRONG_STEPDOWN_DAYS, and the Fragility-as-booster override —
+see engines/decision.py and config.py). Those BUYs arrive here exactly like
+any other STRONG-opportunity BUY, so they're automatically staged at 50%
+via the existing STAGED_ENTRY lookup — no code change was needed in this
+file to extend staged sizing into BEAR_MARKET, only in decision.py to let
+those BUYs fire in the first place. Documented here so the connection is
+explicit rather than an accidental side effect.
 """
 
 from __future__ import annotations
@@ -39,12 +56,13 @@ BASE_ALLOCATION = {
 }
 
 # Staged entry allocations for BUY signals by opportunity level.
-# EXCEPTIONAL (4/4 votes, BEAR_MARKET 365+d) → full conviction, deploy 100%.
-# STRONG (3/4 votes, ACCUMULATION phase 550+d) → initial tranche, deploy 50%.
-#   Rationale: ACCUMULATION-phase signals are valid but less extreme; staging
-#   preserves capital if conditions strengthen further to EXCEPTIONAL.
-#   Both historical BUYs (C3 2018, C4 2022) were EXCEPTIONAL — this is additive
-#   logic for future ACCUMULATION-phase entries only.
+# EXCEPTIONAL → full conviction, deploy 100%.
+# STRONG      → initial tranche, deploy 50%. Staging preserves capital if
+#   conditions strengthen further to EXCEPTIONAL. Both historical BUYs
+#   (C3 2018, C4 2022) were EXCEPTIONAL.
+#   v6: this dict is keyed by opportunity_level only, so it now also governs
+#   BEAR_MARKET-phase STRONG BUYs (step-down / fragility-boost overrides in
+#   decision.py), not just ACCUMULATION-phase ones — see module docstring.
 STAGED_ENTRY = {
     "EXCEPTIONAL": 1.00,
     "STRONG":      0.50,

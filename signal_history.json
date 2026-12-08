@@ -1,34 +1,35 @@
 {
-  "generated_at": "2026-06-09",
-  "data_through": "2026-06-08",
+  "engine_version": "6.1",
+  "generated_at": "2026-12-08",
+  "data_through": "2026-12-07",
   "signals": [
     {
       "type": "BUY",
       "subtype": "STANDARD",
       "date": "2018-12-16",
-      "price": 3252.84
+      "price": 3195.0
     },
     {
       "type": "SELL",
       "date": "2021-10-11",
-      "price": 57484.79
+      "price": 57487.44
     },
     {
       "type": "BUY_ALERT",
       "subtype": "EMERGENCY",
-      "date": "2022-10-01",
-      "price": 19312.1
+      "date": "2022-10-12",
+      "price": 19155.92
     },
     {
       "type": "BUY",
       "subtype": "STANDARD",
-      "date": "2022-11-13",
-      "price": 16353.37
+      "date": "2022-11-17",
+      "price": 16680.47
     },
     {
       "type": "SELL",
       "date": "2025-08-27",
-      "price": 111222.06
+      "price": 111253.21
     }
   ],
   "current_position": {
@@ -39,34 +40,34 @@
   "trades": [
     {
       "entry_date": "2018-12-16",
-      "entry_price": 3252.84,
+      "entry_price": 3195.0,
       "exit_date": "2021-10-11",
-      "exit_price": 57484.79,
-      "return": 16.672185,
+      "exit_price": 57487.44,
+      "return": 16.992939,
       "days_held": 1030,
       "open": false
     },
     {
-      "entry_date": "2022-11-13",
-      "entry_price": 16353.37,
+      "entry_date": "2022-11-17",
+      "entry_price": 16680.47,
       "exit_date": "2025-08-27",
-      "exit_price": 111222.06,
-      "return": 5.801171,
-      "days_held": 1018,
+      "exit_price": 111253.21,
+      "return": 5.669669,
+      "days_held": 1014,
       "open": false
     }
   ],
   "stats": {
-    "total_return": 119.1916,
-    "cagr": 1.0445,
-    "bh_return": 18.5393,
-    "bh_cagr": 0.5587,
-    "sharpe": 1.388,
-    "max_drawdown": -0.6334,
+    "total_return": 119.0069,
+    "cagr": 1.044,
+    "bh_return": 13.8354,
+    "bh_cagr": 0.4959,
+    "sharpe": 1.378,
+    "max_drawdown": -0.6243,
     "win_rate": 1.0,
-    "avg_win": 11.2367,
+    "avg_win": 11.3313,
     "avg_loss": 0.0,
     "completed_trades": 2,
-    "avg_days_held": 1024.0
+    "avg_days_held": 1022.0
   }
 }
