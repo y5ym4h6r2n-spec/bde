@@ -20,8 +20,17 @@
   },
   "alerts_sent": {
     "2026-12-09": [
-      "daily_first_run"
+      "daily_first_run",
+      "prov_BUY",
+      "rsi_trigger"
     ]
   },
-  "last_floor_band": "above"
+  "last_floor_band": "above",
+  "last_intraday": {
+    "at": "2026-12-09T23:15+00:00",
+    "live": 50234.69,
+    "provisional_action": "BUY",
+    "opportunity": "STRONG",
+    "confirmation": "DEVELOPING"
+  }
 }
