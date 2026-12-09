@@ -14,6 +14,25 @@ streamlit run dashboard.py      # dashboard
 python3 run_daily.py            # refresh data, log today's reading, notify on change
 ```
 
+## Automatic monitor (GitHub Actions)
+
+`monitor.py` runs on GitHub's servers via `.github/workflows/bde-monitor.yml` (kept locally in `github_workflow/`; the push script installs it),
+whether or not your Mac is on:
+
+- **Daily, 00:20 UTC:** full BDE on the new daily close. Alerts on BUY / SELL /
+  emergency alert, or any change in action, Opportunity, Confirmation,
+  Fragility or position.
+- **Every 2 hours + 23:35 UTC:** live price treated as a provisional close.
+  Alerts if a signal would fire at tonight's close, if price crosses the close
+  that turns daily RSI back above 30, on a +/-7% move, or on a new cycle low.
+  Each alert at most once per UTC day.
+
+Alerts arrive as issues in this repo (GitHub emails you and notifies the GitHub
+app). For instant phone pushes, add a repository secret `NTFY_TOPIC` (a long
+random name) and subscribe to it in the free ntfy app. Latest reading:
+`monitor/status.md`; history: `monitor/daily_log.csv`. Run it by hand from the
+Actions tab ("BDE monitor" > Run workflow).
+
 ## Daily run (macOS)
 
 `run_daily.py` refreshes every data source, updates the signal history, and

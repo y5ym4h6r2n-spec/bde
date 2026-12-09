@@ -1,0 +1,93 @@
+# BDE monitor — runs on GitHub's servers, independent of any Mac.
+#   daily     00:20 UTC (02:20 Cyprus): full BDE on the fresh daily close
+#   intraday  every 2h, plus 23:35 UTC: live price as a provisional close
+# Alerts open an issue in this repo (GitHub emails you / pings the GitHub app).
+# Optional instant phone push: add a repo secret NTFY_TOPIC and subscribe to
+# that topic in the free ntfy app.
+# Scheduled runs can start 5-30 min late when GitHub is busy.
+name: BDE monitor
+
+on:
+  schedule:
+    - cron: "20 0 * * *"        # daily
+    - cron: "5 2-22/2 * * *"    # intraday, every 2h
+    - cron: "35 23 * * *"       # intraday, last check before the close
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "daily or intraday"
+        required: true
+        default: intraday
+        type: choice
+        options: [daily, intraday]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: bde-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install pandas numpy requests
+
+      - name: Pick mode
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "20 0 * * *" ]; then
+            echo "mode=daily" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=intraday" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run monitor (${{ steps.mode.outputs.mode }})
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python monitor.py ${{ steps.mode.outputs.mode }}
+
+      - name: Save state and data
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add monitor data signal_history.json
+          if git diff --cached --quiet; then
+            echo "Nothing to commit"; exit 0
+          fi
+          git commit -m "monitor: ${{ steps.mode.outputs.mode }} $(date -u +%Y-%m-%dT%H:%MZ)"
+          for i in 1 2 3; do
+            git pull --rebase -X theirs origin main && git push && exit 0
+            sleep 5
+          done
+          echo "push failed"; exit 1
+
+      - name: Alert if the monitor itself failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # one open failure issue at a time (no spam every 2 hours)
+          open=$(gh issue list --repo "${{ github.repository }}" --state open \
+                   --search "in:title BDE: monitor run failed" --json number --jq length)
+          if [ "$open" = "0" ]; then
+            gh issue create --repo "${{ github.repository }}" \
+              --title "BDE: monitor run failed (${{ steps.mode.outputs.mode }})" \
+              --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          Close this issue once fixed; later failures open a new one."
+          fi
