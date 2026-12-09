@@ -15,11 +15,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "daily or intraday"
+        description: "daily, intraday, or test (sends a test alert)"
         required: true
         default: intraday
         type: choice
-        options: [daily, intraday]
+        options: [daily, intraday, test]
 
 permissions:
   contents: write

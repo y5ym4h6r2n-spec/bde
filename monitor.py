@@ -24,6 +24,8 @@ Two modes
                                     RSI back above 30 (the Confirmation trigger)
                                 Each alert fires at most once per UTC day.
 
+  python3 monitor.py test       Send a test alert through every configured channel.
+
   Add --dry-run to print alerts without sending them.
 
 Alert channels (all optional, used when configured)
@@ -77,12 +79,17 @@ def notify(title: str, body: str, urgent: bool = False) -> None:
         return
     token, repo = os.environ.get("GITHUB_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
     if token and repo:
+        # Assign + @mention the repo owner: GitHub always notifies assignees and
+        # mentioned users (email / app), whatever their watch setting is.
+        owner = os.environ.get("BDE_NOTIFY_USER") or os.environ.get("GITHUB_REPOSITORY_OWNER") \
+            or repo.split("/")[0]
         try:
             r = requests.post(
                 f"https://api.github.com/repos/{repo}/issues",
                 headers={"Authorization": f"Bearer {token}",
                          "Accept": "application/vnd.github+json"},
-                json={"title": title, "body": body + "\n\n_Sent by BDE monitor (GitHub Actions)._"},
+                json={"title": title, "assignees": [owner],
+                      "body": f"@{owner}\n\n" + body + "\n\n_Sent by BDE monitor (GitHub Actions)._"},
                 timeout=20,
             )
             if r.status_code >= 300:
@@ -346,6 +353,9 @@ def main() -> int:
         run_daily(state)
     elif mode == "intraday":
         run_intraday(state)
+    elif mode == "test":
+        notify("test alert", "If you got this by email / GitHub app / ntfy, BDE alerts reach you.")
+        return 0
     else:
         print(__doc__)
         return 2

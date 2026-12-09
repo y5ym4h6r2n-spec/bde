@@ -59,7 +59,7 @@ def _fetch_eth_coinbase(start: str = "2017-01-01") -> pd.DataFrame:
     import requests
 
     url = "https://api.exchange.coinbase.com/products/ETH-USD/candles"
-    headers = {"User-Agent": "BDE/1.0 (+https://github.com/y5ym4h6r2n-spec/bde-v5)"}
+    headers = {"User-Agent": "BDE/1.0 (+https://github.com/y5ym4h6r2n-spec/bde)"}
     end_cap = pd.Timestamp(datetime.now(timezone.utc).date())
     cur = pd.Timestamp(start)
     step = pd.Timedelta(days=300)
