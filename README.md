@@ -33,6 +33,25 @@ random name) and subscribe to it in the free ntfy app. Latest reading:
 `monitor/status.md`; history: `monitor/daily_log.csv`. Run it by hand from the
 Actions tab ("BDE monitor" > Run workflow).
 
+## Price floor website (GitHub Pages)
+
+`floor_model.py` computes the realized-price floor (live floor = realized price
+× the price/realized-price ratio at the previous bear's bottom; planning floor =
+live floor − 10%) and its walk-forward validation, writing `site/data/`. The
+monitor runs it after every daily close and the workflow publishes `site/` to
+GitHub Pages: **https://y5ym4h6r2n-spec.github.io/bde/** (live price from
+Coinbase, floors, current-bear chart, daily floor log, BDE reading).
+
+Floor alerts: the daily close changing band (above / within 10% of the live
+floor / below the live floor / below the planning floor), and the 2-hourly live
+price entering any band but "above" (once per day each).
+
+One-time setup: Settings > Pages > Source: **GitHub Actions**, then Actions >
+BDE monitor > Run workflow > mode **site**.
+
+The bear-market windows in `floor_model.py` are fixed; update them when this
+bear ends and a new cycle top forms.
+
 ## Daily run (macOS)
 
 `run_daily.py` refreshes every data source, updates the signal history, and

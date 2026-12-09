@@ -15,11 +15,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "daily, intraday, or test (sends a test alert)"
+        description: "daily, intraday, site (rebuild floor model + website), or test (sends a test alert)"
         required: true
         default: intraday
         type: choice
-        options: [daily, intraday, test]
+        options: [daily, intraday, site, test]
 
 permissions:
   contents: write
@@ -33,6 +33,8 @@ jobs:
   monitor:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
 
@@ -66,7 +68,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add monitor data signal_history.json
+          git add monitor data signal_history.json site/data
           if git diff --cached --quiet; then
             echo "Nothing to commit"; exit 0
           fi
@@ -91,3 +93,28 @@ jobs:
               --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           Close this issue once fixed; later failures open a new one."
           fi
+
+  # Publish the price floor website (site/) to GitHub Pages after each daily run.
+  # One-time setup: repo Settings > Pages > Build and deployment > Source: GitHub Actions.
+  pages:
+    needs: monitor
+    if: needs.monitor.outputs.mode == 'daily' || needs.monitor.outputs.mode == 'site'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main          # include the data the monitor job just committed
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

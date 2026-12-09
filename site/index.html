@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BDE · Bitcoin price floor monitor</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Daily monitor of the realized-price floor model for Bitcoin, with the BDE signal.">
+<style>
+:root {
+  --bg: #fbfaf8; --panel: #ffffff; --fg: #1f1e1c; --muted: #6b6862; --line: #e6e2db;
+  --price: #2f5fb3; --floor: #c25b26; --plan: #c25b26; --tmm: #7a6bb0; --low: #2f5fb3;
+  --ok: #2e7d4f; --warn: #b7791f; --bad: #b3261e; --grid: #eeebe5; --tip: #ffffff;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161513; --panel: #1f1e1b; --fg: #eceae6; --muted: #a29e96; --line: #34322e;
+    --price: #7aa7f0; --floor: #f0935e; --plan: #f0935e; --tmm: #b3a6e8; --low: #7aa7f0;
+    --ok: #6cc68f; --warn: #e3b25a; --bad: #f2827a; --grid: #2a2926; --tip: #262521; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+h1 { font: 400 30px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 4px; }
+h2 { font-size: 18px; font-weight: 600; margin: 40px 0 6px; }
+p { margin: 0 0 10px; }
+a { color: var(--price); }
+.muted { color: var(--muted); font-size: 13px; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; margin: 22px 0 8px; align-items: stretch; }
+@media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; min-width: 0; }
+.price-big { font: 400 44px/1.1 Georgia, serif; font-variant-numeric: tabular-nums; margin: 6px 0 4px; white-space: nowrap; }
+.badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid currentColor; }
+.badge.above { color: var(--ok); } .badge.near { color: var(--warn); } .badge.below_live, .badge.model_failed { color: var(--bad); }
+.gap-line { font-size: 17px; margin-top: 10px; }
+.ladder { position: relative; height: 172px; margin: 10px 4px 0; }
+.ladder .track { position: absolute; left: 0; right: 0; top: 79px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--bad) 0, var(--warn) 30%, var(--ok) 60%); opacity: .35; }
+.ladder .mk { position: absolute; top: 66px; width: 2px; height: 32px; background: var(--fg); transform: translateX(-1px); }
+.ladder .lb { position: absolute; font-size: 12px; line-height: 1.3; color: var(--muted); white-space: nowrap; }
+.ladder .lb b { display: block; color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin: 14px 0; }
+.card .lbl { color: var(--muted); font-size: 13px; }
+.card .val { font: 400 26px/1.2 Georgia, serif; font-variant-numeric: tabular-nums; margin: 4px 0 2px; white-space: nowrap; }
+.card .sub { color: var(--muted); font-size: 13px; }
+.chart { position: relative; min-height: 280px; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart text { fill: var(--muted); font-size: 12px; }
+.chart .grid line { stroke: var(--grid); }
+.chart .axis path, .chart .axis line { stroke: var(--line); }
+.tip { position: absolute; pointer-events: none; background: var(--tip); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; z-index: 3; }
+.tip b { font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--muted); margin: 6px 0; }
+.legend i { display: inline-block; width: 18px; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+.legend i.dash { border-top-style: dashed; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th { color: var(--muted); font-weight: 600; }
+th:first-child, td:first-child { text-align: left; }
+td.left, th.left { text-align: left; white-space: normal; }
+.pos { color: var(--ok); } .negv { color: var(--bad); }
+tr.mine td { font-weight: 600; }
+.bde { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 18px; }
+.bde div span { display: block; color: var(--muted); font-size: 12.5px; }
+.bde div b { font-size: 16px; }
+ul { padding-left: 1.2em; } li { margin-bottom: 6px; }
+details { margin-top: 30px; } summary { cursor: pointer; font-weight: 600; }
+footer { margin-top: 44px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 14px; }
+.err { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Bitcoin price floor monitor</h1>
+    <p class="muted">Realized-price floor model, updated daily after the 00:00 UTC close · model data through <span id="asof" class="num">…</span> · live price from Coinbase</p>
+  </header>
+
+  <section class="hero">
+    <div class="panel">
+      <div class="muted">BTC price <span id="price-src">…</span></div>
+      <div class="price-big" id="price">…</div>
+      <span class="badge" id="badge">…</span>
+      <div class="gap-line" id="gap-line">…</div>
+      <div class="muted" id="gap-sub"></div>
+    </div>
+    <div class="panel">
+      <div class="muted">Where price sits against the floor levels</div>
+      <div class="ladder" id="ladder" aria-label="Price compared with the floor levels"></div>
+    </div>
+  </section>
+
+  <section class="cards">
+    <div class="panel card"><div class="lbl">Live floor</div><div class="val" id="c-live">…</div><div class="sub">Realized price × <span id="c-k">…</span>. Never closed below in a past bear.</div></div>
+    <div class="panel card"><div class="lbl">Planning floor (−10%)</div><div class="val" id="c-plan">…</div><div class="sub">A daily close below it means the model failed.</div></div>
+    <div class="panel card"><div class="lbl">Cross-check: true market mean floor</div><div class="val" id="c-tmm">…</div><div class="sub">Same method on another cost basis.</div></div>
+    <div class="panel card"><div class="lbl">Low so far this bear</div><div class="val" id="c-low">…</div><div class="sub" id="c-low-sub">…</div></div>
+    <div class="panel card"><div class="lbl">Realized price</div><div class="val" id="c-rp">…</div><div class="sub">Average price at which every coin last moved.</div></div>
+  </section>
+
+  <h2>Current bear market</h2>
+  <p class="muted">Daily closes since the cycle top on <span id="top-date">…</span>, against the floors as they stood each day.</p>
+  <div class="legend"><span><i style="border-color:var(--price)"></i>BTC price</span><span><i style="border-color:var(--floor)"></i>Live floor</span><span><i class="dash" style="border-color:var(--plan)"></i>Planning floor</span></div>
+  <div class="chart" id="chart-current"></div>
+
+  <h2>Floor log</h2>
+  <p class="muted">One row per daily update, newest first. This is the record of how the model is doing.</p>
+  <div class="tablewrap"><table id="t-log"><thead><tr><th>Date</th><th>Close</th><th>Live floor</th><th>Planning floor</th><th>Close vs live floor</th><th class="left">Status</th></tr></thead><tbody></tbody></table></div>
+
+  <h2>BDE signal</h2>
+  <p class="muted">The Bitcoin Decision Engine's latest daily reading, from the same monitor.</p>
+  <div class="panel bde" id="bde"><div class="muted">…</div></div>
+
+  <h2>Price against the live floor since 2014</h2>
+  <p class="muted">Log scale. Each bear's floor uses only the ratio known before that bear began. Circles mark each bear's lowest close.</p>
+  <div class="legend"><span><i style="border-color:var(--price)"></i>BTC price</span><span><i style="border-color:var(--floor)"></i>Live floor</span><span><i class="dash" style="border-color:var(--plan)"></i>Planning floor</span></div>
+  <div class="chart" id="chart-history"></div>
+
+  <h2>Bear-by-bear test</h2>
+  <p class="muted">Worst day vs floor is the closest price came to the floor in that bear; negative would mean the floor broke.</p>
+  <div class="tablewrap"><table id="t-bears"><thead><tr><th>Bear</th><th>Top</th><th>Bottom</th><th>Bottom price</th><th>Drawdown</th><th>Months to bottom</th><th>Bottom ÷ realized price</th><th>Ratio used</th><th>Worst day vs floor</th><th>Days below floor</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+
+  <h2>Accuracy against other floor models</h2>
+  <p class="muted">Live floor, recomputed daily: the worst day of each bear against each model's floor. Every model was fitted only on data from before each bear.</p>
+  <div class="tablewrap"><table id="t-acc"><thead><tr><th>Model</th><th>2015</th><th>2018</th><th>2022</th><th>2026 so far</th><th>Broken</th><th>Avg error</th></tr></thead><tbody></tbody></table></div>
+
+  <h2>How to read it</h2>
+  <ul>
+    <li><b>Live floor:</b> the hard line. In four bear markets price never closed below it.</li>
+    <li><b>Within 10% of the live floor:</b> historically where bottoms formed (7–27% above it). The monitor emails an alert.</li>
+    <li><b>Planning floor:</b> the live floor minus 10%, for worst-case planning such as the lowest tranche.</li>
+    <li><b>Below the planning floor:</b> the model has failed this cycle and should not be trusted until re-examined.</li>
+    <li>The floor gives a level, not a date. It is a worst-case marker, not a buy signal.</li>
+  </ul>
+
+  <h2>Limits</h2>
+  <ul>
+    <li><b>Small sample:</b> four bear markets, one unfinished. Consistent with a working floor, not proof.</li>
+    <li><b>Thin margins recently:</b> 8% above the floor at the worst in 2022, 7% at the 2026 low so far.</li>
+    <li><b>It assumes capitulation keeps getting shallower</b>, as the market matures. A forced seller or a shock could break that.</li>
+    <li><b>One data provider</b> for realized price (bgeometrics.com); figures match published values but weren't verified independently.</li>
+    <li><b>Cycle definitions are fixed in the code.</b> When this bear ends and a new top forms, the bear windows in floor_model.py need updating.</li>
+  </ul>
+
+  <details>
+    <summary>Method</summary>
+    <ul>
+      <li><b>Live floor</b> = realized price × (price ÷ realized price at the previous bear market's lowest close). The 2022 bottom sets today's ratio.</li>
+      <li><b>Realized price</b> is the market's cost basis: the average price at which every coin last moved. Each bottom has sat less far below it (0.46, 0.55, 0.70, 0.78, and 0.83 so far), which is why the previous ratio errs on the safe side.</li>
+      <li>Rejected after testing: power-law curves (broken in 2–3 of 4 bears), a mining-difficulty floor, more aggressive multipliers (broke 2022 and 2026), and projecting realized price's drift (broke 2022 by 15%).</li>
+      <li>Code: <a href="https://github.com/y5ym4h6r2n-spec/bde/blob/main/floor_model.py">floor_model.py</a>. Data: <a href="data/status.json">status.json</a>, <a href="data/floor_log.json">floor_log.json</a>.</li>
+    </ul>
+  </details>
+
+  <footer>Data: blockchain.info (price, difficulty), bgeometrics.com (realized price, true market mean, LTH realized price), Coinbase (live price). Built by the BDE monitor on GitHub Actions. Not financial advice.</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script>
+(async function () {
+  const usd = (v) => v == null || !isFinite(v) ? '—' : (Math.abs(v) < 100 ? d3.format('$,.2f')(v) : d3.format('$,.0f')(v));
+  const pct = (v, d = 1) => v == null || !isFinite(v) ? '—' : d3.format(`+.${d}%`)(v);
+  const parse = d3.utcParse('%Y-%m-%d');
+  const dfmt = d3.utcFormat('%-d %b %Y');
+  const $ = (id) => document.getElementById(id);
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const getJSON = async (p) => { const r = await fetch(p, { cache: 'no-store' }); if (!r.ok) throw new Error(p + ' ' + r.status); return r.json(); };
+
+  let status, data = {};
+  try {
+    status = await getJSON('data/status.json');
+    const names = ['current_bear', 'floor_history', 'bears', 'accuracy'];
+    const got = await Promise.all(names.map((n) => getJSON(`data/${n}.json`).catch(() => null)));
+    names.forEach((n, i) => data[n] = got[i] ? got[i].rows : null);
+    data.log = await getJSON('data/floor_log.json').catch(() => []);
+    data.bde = await getJSON('data/bde.json').catch(() => null);
+  } catch (e) {
+    $('price').textContent = '—'; $('gap-line').innerHTML = '<span class="err">Could not load the model data.</span>'; return;
+  }
+
+  const BANDS = { above: 'Above the floor', near: 'Near the floor', below_live: 'Below the live floor', model_failed: 'Model failed' };
+  const bandOf = (p) => p < status.planning_floor ? 'model_failed' : p < status.live_floor ? 'below_live'
+    : (p / status.live_floor - 1) < status.near_threshold ? 'near' : 'above';
+
+  $('asof').textContent = dfmt(parse(status.date));
+  $('top-date').textContent = dfmt(parse(status.top_date));
+  $('c-live').textContent = usd(status.live_floor); $('c-k').textContent = d3.format('.3f')(status.k);
+  $('c-plan').textContent = usd(status.planning_floor); $('c-tmm').textContent = usd(status.tmm_floor);
+  $('c-low').textContent = usd(status.cycle_low);
+  $('c-low-sub').textContent = `${dfmt(parse(status.cycle_low_date))}, ${pct(status.cycle_low / status.live_floor - 1)} vs today's live floor.`;
+  $('c-rp').textContent = usd(status.realized_price);
+
+  function showPrice(p, label) {
+    $('price').textContent = usd(p); $('price').dataset.v = p; $('price-src').textContent = label;
+    const b = bandOf(p), badge = $('badge');
+    badge.className = 'badge ' + b; badge.textContent = BANDS[b];
+    const g = p / status.live_floor - 1;
+    $('gap-line').innerHTML = '';
+    const s = document.createElement('span'); s.className = 'num'; s.textContent = d3.format('.1%')(Math.abs(g));
+    $('gap-line').append(s, g >= 0 ? ' above the live floor of ' : ' below the live floor of ', Object.assign(document.createElement('span'), { className: 'num', textContent: usd(status.live_floor) }));
+    $('gap-sub').textContent = `${pct(p / status.planning_floor - 1)} vs the planning floor · a drop of ${d3.format('.1%')(Math.max(0, 1 - status.live_floor / p))} would reach the live floor.`;
+    drawLadder(p);
+  }
+
+  function drawLadder(p) {
+    const el = $('ladder'); el.replaceChildren();
+    const pts = [
+      { k: 'Planning floor', v: status.planning_floor }, { k: 'TMM floor', v: status.tmm_floor },
+      { k: 'Live floor', v: status.live_floor }, { k: 'Cycle low', v: status.cycle_low }, { k: 'Price', v: p, main: true },
+    ].sort((a, b) => a.v - b.v);
+    const lo = pts[0].v * 0.96, hi = pts[pts.length - 1].v * 1.04, W = el.clientWidth;
+    const xpx = (v) => (v - lo) / (hi - lo) * W;
+    const track = document.createElement('div'); track.className = 'track'; el.append(track);
+    // Four label rows (below, above, further below, further above); each label takes the first
+    // row where it doesn't overlap the previous label in that row.
+    const rows = [{ top: 104, end: -1e9 }, { top: 26, end: -1e9 }, { top: 138, end: -1e9 }, { top: -8, end: -1e9 }];
+    pts.forEach((d) => {
+      const mk = document.createElement('div'); mk.className = 'mk'; mk.style.left = xpx(d.v) + 'px';
+      if (d.main) { mk.style.background = css('--price'); mk.style.width = '3px'; }
+      const lb = document.createElement('div'); lb.className = 'lb';
+      const b = document.createElement('b'); b.textContent = usd(d.v); lb.append(b, d.k);
+      if (d.main) b.style.color = css('--price');
+      el.append(mk, lb);
+      const w = lb.offsetWidth, left = Math.max(0, Math.min(W - w, xpx(d.v) - w / 2));
+      const row = rows.find((r) => left > r.end + 8) || rows[rows.length - 1];
+      lb.style.left = left + 'px'; lb.style.top = row.top + 'px'; row.end = left + w;
+    });
+  }
+  new ResizeObserver(() => drawLadder(+$('price').dataset.v || status.price)).observe($('ladder'));
+
+  showPrice(status.price, `· daily close ${dfmt(parse(status.date))}`);
+  async function live() {
+    try {
+      const r = await fetch('https://api.coinbase.com/v2/prices/BTC-USD/spot', { cache: 'no-store' });
+      const j = await r.json(); const p = +j.data.amount;
+      if (p > 0) showPrice(p, '· live ' + d3.timeFormat('%H:%M')(new Date()));
+    } catch (e) { /* keep the daily close */ }
+  }
+  live(); setInterval(live, 60000);
+
+  // ── Charts ──
+  function lineChart(el, rows, opts) {
+    const draw = () => {
+      el.replaceChildren();
+      const W = Math.max(300, el.clientWidth), H = Math.round(Math.max(240, Math.min(400, W * 0.48)));
+      const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', opts.label);
+      const y = (opts.log ? d3.scaleLog() : d3.scaleLinear())
+        .domain(opts.log ? [d3.min(rows, (r) => r.plan) * 0.8, d3.max(rows, (r) => r.price) * 1.3]
+                         : [d3.min(rows, (r) => r.plan) * 0.92, d3.max(rows, (r) => r.price) * 1.04]).nice();
+      const ticks = opts.log ? [10, 100, 1000, 10000, 100000, 1000000].filter((t) => t >= y.domain()[0] && t <= y.domain()[1]) : y.ticks(6);
+      const tf = (t) => t >= 1e6 ? '$' + t / 1e6 + 'M' : t >= 1000 ? '$' + d3.format('~')(t / 1000) + 'k' : '$' + t;
+      const probe = svg.append('g'); const widest = d3.max(ticks, (t) => probe.append('text').text(tf(t)).node().getComputedTextLength()) || 30; probe.remove();
+      const m = { top: 10, right: 12, bottom: 26, left: Math.ceil(widest) + 12 };
+      const x = d3.scaleUtc().domain(d3.extent(rows, (r) => r.d)).range([m.left, W - m.right]);
+      y.range([H - m.bottom, m.top]);
+      svg.append('g').attr('class', 'grid').selectAll('line').data(ticks).join('line').attr('x1', m.left).attr('x2', W - m.right).attr('y1', y).attr('y2', y);
+      svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.bottom})`)
+        .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(W / 100))).tickFormat(opts.log ? d3.utcFormat('%Y') : d3.utcFormat('%b %y')).tickSizeOuter(0));
+      svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.left},0)`).call(d3.axisLeft(y).tickValues(ticks).tickFormat(tf).tickSizeOuter(0)).call((g) => g.select('.domain').remove());
+      const ln = (k) => d3.line().defined((r) => r[k] > 0).x((r) => x(r.d)).y((r) => y(r[k]));
+      svg.append('path').datum(rows).attr('fill', 'none').attr('stroke', css('--plan')).attr('stroke-width', 1.25).attr('stroke-dasharray', '4 3').attr('opacity', .8).attr('d', ln('plan'));
+      svg.append('path').datum(rows).attr('fill', 'none').attr('stroke', css('--floor')).attr('stroke-width', 1.8).attr('d', ln('floor'));
+      svg.append('path').datum(rows).attr('fill', 'none').attr('stroke', css('--price')).attr('stroke-width', 1.5).attr('d', ln('price'));
+      (opts.points || []).filter((p) => p.d >= x.domain()[0] && p.d <= x.domain()[1]).forEach((p) => {
+        svg.append('circle').attr('cx', x(p.d)).attr('cy', y(p.v)).attr('r', 4.5).attr('fill', css('--panel')).attr('stroke', css('--low')).attr('stroke-width', 2);
+        if (p.label) svg.append('text').attr('x', x(p.d)).attr('y', y(p.v) + 18).attr('text-anchor', 'end').text(p.label);
+      });
+      const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; el.append(tip);
+      const fg = svg.append('g').style('display', 'none');
+      fg.append('line').attr('y1', m.top).attr('y2', H - m.bottom).attr('stroke', css('--muted')).attr('stroke-dasharray', '2 2');
+      const bis = d3.bisector((r) => r.d).center;
+      const show = (ev) => {
+        const [mx] = d3.pointer(ev, svg.node()); const r = rows[bis(rows, x.invert(mx))]; if (!r) return;
+        fg.style('display', null).attr('transform', `translate(${x(r.d)},0)`);
+        tip.replaceChildren();
+        [['', dfmt(r.d)], ['Price', usd(r.price)], ['Live floor', usd(r.floor)], ['Planning floor', usd(r.plan)], ['Price vs floor', pct(r.price / r.floor - 1, 0)]]
+          .forEach(([k, v]) => { const d = document.createElement('div'); if (k) { const b = document.createElement('b'); b.textContent = k + ' '; d.append(b); } d.append(v); tip.append(d); });
+        tip.hidden = false;
+        const sc = svg.node().getBoundingClientRect().width / W, px = x(r.d) * sc, tw = tip.offsetWidth;
+        tip.style.left = Math.max(0, Math.min(el.clientWidth - tw, px + 14 + tw > el.clientWidth ? px - tw - 14 : px + 14)) + 'px';
+        tip.style.top = '6px';
+      };
+      svg.append('rect').attr('x', m.left).attr('y', m.top).attr('width', W - m.left - m.right).attr('height', H - m.top - m.bottom)
+        .attr('fill', 'transparent').on('pointermove', show).on('pointerdown', show).on('pointerleave', () => { fg.style('display', 'none'); tip.hidden = true; });
+    };
+    draw(); new ResizeObserver(() => draw()).observe(el);
+  }
+
+  if (data.current_bear) {
+    const rows = data.current_bear.map((r) => ({ d: parse(r.date), price: +r.price, floor: +r.live_floor, plan: +r.planning_floor }));
+    lineChart($('chart-current'), rows, { log: false, label: 'Bitcoin price and the floors since the current cycle top',
+      points: [{ d: parse(status.cycle_low_date), v: status.cycle_low, label: 'Low ' + usd(status.cycle_low) }] });
+  } else $('chart-current').innerHTML = '<p class="err">Chart data could not be loaded.</p>';
+  if (data.floor_history) {
+    const rows = data.floor_history.map((r) => ({ d: parse(r.date), price: +r.price, floor: +r.live_floor, plan: +r.planning_floor })).filter((r) => r.floor > 0);
+    const pts = (data.bears || []).filter((b) => b.bear !== '2011').map((b) => ({ d: parse(b.bottom_date), v: +b.bottom_price }));
+    lineChart($('chart-history'), rows, { log: true, label: 'Bitcoin price and the live floor since 2014, log scale', points: pts });
+  } else $('chart-history').innerHTML = '<p class="err">Chart data could not be loaded.</p>';
+
+  // ── Tables ──
+  const fill = (id, rows, cells, rowClass) => {
+    const tb = document.querySelector(`#${id} tbody`); tb.replaceChildren();
+    rows.forEach((r) => { const tr = tb.insertRow(); if (rowClass) tr.className = rowClass(r) || '';
+      cells(r).forEach(([v, cls]) => { const td = tr.insertCell(); td.textContent = v; if (cls) td.className = cls; }); });
+  };
+  const signCls = (v) => v == null ? '' : v < 0 ? 'negv' : 'pos';
+  fill('t-log', [...(data.log || [])].reverse().slice(0, 60), (r) => [
+    [dfmt(parse(r.date))], [usd(r.price)], [usd(r.live_floor)], [usd(r.planning_floor)],
+    [pct(r.gap_to_live_floor), signCls(r.gap_to_live_floor)], [BANDS[r.band] || r.band, 'left'],
+  ]);
+  if (data.bears) fill('t-bears', data.bears, (r) => [
+    [r.bear], [r.top_date], [r.bottom_date], [usd(r.bottom_price)], [d3.format('.0%')(r.drawdown)], [d3.format('.1f')(r.months_top_to_bottom)],
+    [d3.format('.2f')(r.bottom_ratio)], [r.k_used == null ? '—' : d3.format('.2f')(r.k_used)],
+    [pct(r.worst_day_vs_floor, 0), signCls(r.worst_day_vs_floor)], [r.days_below_floor ?? '—'],
+    [r.status.startsWith('provisional') ? 'In progress' : r.status.startsWith('reference') ? 'Sets the 2015 ratio' : 'Complete'],
+  ]);
+  if (data.accuracy) fill('t-acc', data.accuracy.filter((r) => r.horizon.startsWith('Live')), (r) => [
+    [r.model], ...['e2015', 'e2018', 'e2022', 'e2026'].map((k) => [pct(r[k], 0), signCls(r[k])]),
+    [String(r.broken), r.broken > 0 ? 'negv' : ''], [d3.format('.0%')(r.avg_abs_error)],
+  ], (r) => r.model.includes('this model') ? 'mine' : '');
+
+  // ── BDE panel ──
+  const bde = $('bde'); bde.replaceChildren();
+  if (data.bde) {
+    [['Action', data.bde.action], ['Position', data.bde.position], ['Opportunity', `${data.bde.opportunity} (${data.bde.opp_votes})`],
+     ['Confirmation', data.bde.confirmation], ['Fragility', data.bde.fragility], ['Daily RSI', data.bde.rsi_daily],
+     ['Cycle phase', `${data.bde.phase}, day ${data.bde.days_since_top}`], ['Reading for', data.bde.date]]
+      .forEach(([k, v]) => { const d = document.createElement('div'); const s = document.createElement('span'); s.textContent = k; const b = document.createElement('b'); b.textContent = v ?? '—'; d.append(s, b); bde.append(d); });
+  } else { const p = document.createElement('div'); p.className = 'muted'; p.textContent = 'No BDE reading yet; it appears after the next daily run.'; bde.append(p); }
+})();
+</script>
+</body>
+</html>

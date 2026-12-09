@@ -24,6 +24,7 @@ Two modes
                                     RSI back above 30 (the Confirmation trigger)
                                 Each alert fires at most once per UTC day.
 
+  python3 monitor.py site       Rebuild the price floor model and website data only.
   python3 monitor.py test       Send a test alert through every configured channel.
 
   Add --dry-run to print alerts without sending them.
@@ -220,6 +221,57 @@ def write_status(row: dict, extra: list[str]) -> None:
         fh.write("\n".join(lines) + "\n")
 
 
+# ── Price floor model (floor_model.py -> site/data) ─────────────────────────
+SITE_DATA = os.path.join(ROOT, "site", "data")
+FLOOR_STATUS = os.path.join(SITE_DATA, "status.json")
+BAND_TEXT = {"above": "above the floor", "near": "within 10% of the live floor",
+             "below_live": "BELOW the live floor", "model_failed": "BELOW the planning floor (model failed)"}
+
+
+def floor_band(price: float, fs: dict) -> str:
+    if price < fs["planning_floor"]:
+        return "model_failed"
+    if price < fs["live_floor"]:
+        return "below_live"
+    return "near" if price / fs["live_floor"] - 1 < fs.get("near_threshold", 0.10) else "above"
+
+
+def load_floor_status() -> dict | None:
+    try:
+        with open(FLOOR_STATUS) as fh:
+            return json.load(fh)
+    except Exception:
+        return None
+
+
+def floor_text(fs: dict, price: float) -> str:
+    return (f"Live floor ${fs['live_floor']:,.0f} · planning floor ${fs['planning_floor']:,.0f} "
+            f"· price ${price:,.0f} is {price / fs['live_floor'] - 1:+.1%} vs the live floor "
+            f"(floor data through {fs['date']})")
+
+
+def run_floor_model(state: dict) -> dict | None:
+    """Rebuild the floor model and site data; alert when the daily close changes floor band."""
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "floor_model.py"), "--fetch"],
+                       capture_output=True, text=True, timeout=600)
+    if r.returncode != 0:
+        print(r.stdout[-2000:], r.stderr[-2000:])
+        if once_per_day(state, "floor_model_failed"):
+            notify("floor model update failed", "floor_model.py exited with an error; the site keeps "
+                   "yesterday's floor.\n" + (r.stderr or r.stdout)[-800:])
+        return None
+    fs = load_floor_status()
+    if not fs:
+        return None
+    band, prev = fs["band"], state.get("last_floor_band")
+    if band != prev and prev is not None and once_per_day(state, f"floor_band_{band}"):
+        urgent = band in ("below_live", "model_failed")
+        notify(f"daily close {BAND_TEXT[band]} (was {BAND_TEXT.get(prev, prev)})",
+               floor_text(fs, fs["price"]), urgent=urgent)
+    state["last_floor_band"] = band
+    return fs
+
+
 # ── Modes ─────────────────────────────────────────────────────────────────────
 
 def run_daily(state: dict) -> None:
@@ -280,6 +332,10 @@ def run_daily(state: dict) -> None:
         notify("data warning", f"Source errors: {problems}\nSkipped days: {len(skipped)}\n"
                                f"Last candle {row['date']} ({age}d old)")
     state["last_daily"] = row
+    os.makedirs(SITE_DATA, exist_ok=True)
+    with open(os.path.join(SITE_DATA, "bde.json"), "w") as fh:
+        json.dump(row, fh, indent=1)
+    run_floor_model(state)
 
 
 def run_intraday(state: dict) -> None:
@@ -341,6 +397,13 @@ def run_intraday(state: dict) -> None:
                f"BTC ${live:,.0f} is below the lowest close since the top "
                f"(${lowinfo[0]:,.0f} on {lowinfo[1]}).\nProvisional reading:\n" + fmt(p))
 
+    fs = load_floor_status()
+    if fs:
+        band = floor_band(live, fs)
+        if band != "above" and once_per_day(state, f"floor_live_{band}"):
+            notify(f"live price {BAND_TEXT[band]} {tag}", floor_text(fs, live) +
+                   "\nThe daily close decides; this is the intraday price.", urgent=band != "near")
+
     state["last_intraday"] = {"at": now.isoformat(timespec="minutes"), "live": live,
                               "provisional_action": p["action"],
                               "opportunity": p["opportunity"], "confirmation": p["confirmation"]}
@@ -353,6 +416,8 @@ def main() -> int:
         run_daily(state)
     elif mode == "intraday":
         run_intraday(state)
+    elif mode == "site":
+        run_floor_model(state)
     elif mode == "test":
         notify("test alert", "If you got this by email / GitHub app / ntfy, BDE alerts reach you.")
         return 0
