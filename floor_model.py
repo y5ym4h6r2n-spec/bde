@@ -286,4 +286,14 @@ for d in pd.date_range(BEARS["2026"][0], END):
                     "planning_floor": round(float(rp[d] * K["2026"] * (1 - BUFFER)), 2)})
 write("current_bear", cur, ["date", "price", "live_floor", "planning_floor"])
 
+# Full daily history in compact column form (the site's adjustable-range chart)
+daily = {"date": [], "price": [], "live_floor": [], "planning_floor": []}
+for d in pd.date_range(BEARS["2015"][0], END):
+    if np.isfinite(price[d]) and np.isfinite(rp[d]) and np.isfinite(kt[d]):
+        f = float(rp[d] * kt[d])
+        daily["date"].append(str(d.date())); daily["price"].append(round(float(price[d]), 2))
+        daily["live_floor"].append(round(f, 2)); daily["planning_floor"].append(round(f * (1 - BUFFER), 2))
+with open(OUT + "floor_daily.json", "w") as fh:
+    json.dump(daily, fh, separators=(",", ":"))
+
 print(json.dumps(status, indent=1))

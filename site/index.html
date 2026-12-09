@@ -68,6 +68,12 @@ ul { padding-left: 1.2em; } li { margin-bottom: 6px; }
 details { margin-top: 30px; } summary { cursor: pointer; font-weight: 600; }
 footer { margin-top: 44px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 14px; }
 .err { color: var(--bad); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 10px 0 4px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.seg button { font: inherit; font-size: 13px; padding: 5px 11px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.seg button:focus-visible { outline: 2px solid var(--price); outline-offset: -2px; }
 </style>
 </head>
 <body>
@@ -99,10 +105,24 @@ footer { margin-top: 44px; color: var(--muted); font-size: 12.5px; border-top: 1
     <div class="panel card"><div class="lbl">Realized price</div><div class="val" id="c-rp">…</div><div class="sub">Average price at which every coin last moved.</div></div>
   </section>
 
-  <h2>Current bear market</h2>
-  <p class="muted">Daily closes since the cycle top on <span id="top-date">…</span>, against the floors as they stood each day.</p>
-  <div class="legend"><span><i style="border-color:var(--price)"></i>BTC price</span><span><i style="border-color:var(--floor)"></i>Live floor</span><span><i class="dash" style="border-color:var(--plan)"></i>Planning floor</span></div>
-  <div class="chart" id="chart-current"></div>
+  <h2>Price against the floor</h2>
+  <div class="controls">
+    <div class="seg" id="range" role="group" aria-label="Time range">
+      <button type="button" data-r="bear" aria-pressed="true">This bear</button>
+      <button type="button" data-r="1">1Y</button>
+      <button type="button" data-r="2">2Y</button>
+      <button type="button" data-r="5">5Y</button>
+      <button type="button" data-r="10">10Y</button>
+      <button type="button" data-r="all">All</button>
+    </div>
+    <div class="seg" id="scale" role="group" aria-label="Price scale">
+      <button type="button" data-s="linear" aria-pressed="true">Linear</button>
+      <button type="button" data-s="log">Log</button>
+    </div>
+  </div>
+  <p class="muted" id="chart-note">…</p>
+  <div class="legend"><span><i style="border-color:var(--price)"></i>BTC price</span><span><i style="border-color:var(--floor)"></i>Live floor</span><span><i class="dash" style="border-color:var(--plan)"></i>Planning floor</span><span><i style="border-color:var(--low);width:9px;height:9px;border:2px solid var(--low);border-radius:50%"></i>Bear-market bottom</span></div>
+  <div class="chart" id="chart-main"></div>
 
   <h2>Floor log</h2>
   <p class="muted">One row per daily update, newest first. This is the record of how the model is doing.</p>
@@ -111,11 +131,6 @@ footer { margin-top: 44px; color: var(--muted); font-size: 12.5px; border-top: 1
   <h2>BDE signal</h2>
   <p class="muted">The Bitcoin Decision Engine's latest daily reading, from the same monitor.</p>
   <div class="panel bde" id="bde"><div class="muted">…</div></div>
-
-  <h2>Price against the live floor since 2014</h2>
-  <p class="muted">Log scale. Each bear's floor uses only the ratio known before that bear began. Circles mark each bear's lowest close.</p>
-  <div class="legend"><span><i style="border-color:var(--price)"></i>BTC price</span><span><i style="border-color:var(--floor)"></i>Live floor</span><span><i class="dash" style="border-color:var(--plan)"></i>Planning floor</span></div>
-  <div class="chart" id="chart-history"></div>
 
   <h2>Bear-by-bear test</h2>
   <p class="muted">Worst day vs floor is the closest price came to the floor in that bear; negative would mean the floor broke.</p>
@@ -174,6 +189,7 @@ footer { margin-top: 44px; color: var(--muted); font-size: 12.5px; border-top: 1
     const got = await Promise.all(names.map((n) => getJSON(`data/${n}.json`).catch(() => null)));
     names.forEach((n, i) => data[n] = got[i] ? got[i].rows : null);
     data.log = await getJSON('data/floor_log.json').catch(() => []);
+    data.daily = await getJSON('data/floor_daily.json').catch(() => null);
     data.bde = await getJSON('data/bde.json').catch(() => null);
   } catch (e) {
     $('price').textContent = '—'; $('gap-line').innerHTML = '<span class="err">Could not load the model data.</span>'; return;
@@ -184,7 +200,6 @@ footer { margin-top: 44px; color: var(--muted); font-size: 12.5px; border-top: 1
     : (p / status.live_floor - 1) < status.near_threshold ? 'near' : 'above';
 
   $('asof').textContent = dfmt(parse(status.date));
-  $('top-date').textContent = dfmt(parse(status.top_date));
   $('c-live').textContent = usd(status.live_floor); $('c-k').textContent = d3.format('.3f')(status.k);
   $('c-plan').textContent = usd(status.planning_floor); $('c-tmm').textContent = usd(status.tmm_floor);
   $('c-low').textContent = usd(status.cycle_low);
@@ -239,64 +254,93 @@ footer { margin-top: 44px; color: var(--muted); font-size: 12.5px; border-top: 1
   }
   live(); setInterval(live, 60000);
 
-  // ── Charts ──
-  function lineChart(el, rows, opts) {
-    const draw = () => {
-      el.replaceChildren();
-      const W = Math.max(300, el.clientWidth), H = Math.round(Math.max(240, Math.min(400, W * 0.48)));
-      const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', opts.label);
-      const y = (opts.log ? d3.scaleLog() : d3.scaleLinear())
-        .domain(opts.log ? [d3.min(rows, (r) => r.plan) * 0.8, d3.max(rows, (r) => r.price) * 1.3]
-                         : [d3.min(rows, (r) => r.plan) * 0.92, d3.max(rows, (r) => r.price) * 1.04]).nice();
-      const ticks = opts.log ? [10, 100, 1000, 10000, 100000, 1000000].filter((t) => t >= y.domain()[0] && t <= y.domain()[1]) : y.ticks(6);
-      const tf = (t) => t >= 1e6 ? '$' + t / 1e6 + 'M' : t >= 1000 ? '$' + d3.format('~')(t / 1000) + 'k' : '$' + t;
-      const probe = svg.append('g'); const widest = d3.max(ticks, (t) => probe.append('text').text(tf(t)).node().getComputedTextLength()) || 30; probe.remove();
-      const m = { top: 10, right: 12, bottom: 26, left: Math.ceil(widest) + 12 };
-      const x = d3.scaleUtc().domain(d3.extent(rows, (r) => r.d)).range([m.left, W - m.right]);
-      y.range([H - m.bottom, m.top]);
-      svg.append('g').attr('class', 'grid').selectAll('line').data(ticks).join('line').attr('x1', m.left).attr('x2', W - m.right).attr('y1', y).attr('y2', y);
-      svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.bottom})`)
-        .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(W / 100))).tickFormat(opts.log ? d3.utcFormat('%Y') : d3.utcFormat('%b %y')).tickSizeOuter(0));
-      svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.left},0)`).call(d3.axisLeft(y).tickValues(ticks).tickFormat(tf).tickSizeOuter(0)).call((g) => g.select('.domain').remove());
-      const ln = (k) => d3.line().defined((r) => r[k] > 0).x((r) => x(r.d)).y((r) => y(r[k]));
-      svg.append('path').datum(rows).attr('fill', 'none').attr('stroke', css('--plan')).attr('stroke-width', 1.25).attr('stroke-dasharray', '4 3').attr('opacity', .8).attr('d', ln('plan'));
-      svg.append('path').datum(rows).attr('fill', 'none').attr('stroke', css('--floor')).attr('stroke-width', 1.8).attr('d', ln('floor'));
-      svg.append('path').datum(rows).attr('fill', 'none').attr('stroke', css('--price')).attr('stroke-width', 1.5).attr('d', ln('price'));
-      (opts.points || []).filter((p) => p.d >= x.domain()[0] && p.d <= x.domain()[1]).forEach((p) => {
-        svg.append('circle').attr('cx', x(p.d)).attr('cy', y(p.v)).attr('r', 4.5).attr('fill', css('--panel')).attr('stroke', css('--low')).attr('stroke-width', 2);
-        if (p.label) svg.append('text').attr('x', x(p.d)).attr('y', y(p.v) + 18).attr('text-anchor', 'end').text(p.label);
-      });
-      const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; el.append(tip);
-      const fg = svg.append('g').style('display', 'none');
-      fg.append('line').attr('y1', m.top).attr('y2', H - m.bottom).attr('stroke', css('--muted')).attr('stroke-dasharray', '2 2');
-      const bis = d3.bisector((r) => r.d).center;
-      const show = (ev) => {
-        const [mx] = d3.pointer(ev, svg.node()); const r = rows[bis(rows, x.invert(mx))]; if (!r) return;
-        fg.style('display', null).attr('transform', `translate(${x(r.d)},0)`);
-        tip.replaceChildren();
-        [['', dfmt(r.d)], ['Price', usd(r.price)], ['Live floor', usd(r.floor)], ['Planning floor', usd(r.plan)], ['Price vs floor', pct(r.price / r.floor - 1, 0)]]
-          .forEach(([k, v]) => { const d = document.createElement('div'); if (k) { const b = document.createElement('b'); b.textContent = k + ' '; d.append(b); } d.append(v); tip.append(d); });
-        tip.hidden = false;
-        const sc = svg.node().getBoundingClientRect().width / W, px = x(r.d) * sc, tw = tip.offsetWidth;
-        tip.style.left = Math.max(0, Math.min(el.clientWidth - tw, px + 14 + tw > el.clientWidth ? px - tw - 14 : px + 14)) + 'px';
-        tip.style.top = '6px';
-      };
-      svg.append('rect').attr('x', m.left).attr('y', m.top).attr('width', W - m.left - m.right).attr('height', H - m.top - m.bottom)
-        .attr('fill', 'transparent').on('pointermove', show).on('pointerdown', show).on('pointerleave', () => { fg.style('display', 'none'); tip.hidden = true; });
+  // ── Chart with adjustable range and scale ──
+  function drawChart(el, rows, opts) {
+    el.replaceChildren();
+    if (rows.length < 2) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'No data in this range.'; el.append(p); return; }
+    const W = Math.max(300, el.clientWidth), H = Math.round(Math.max(260, Math.min(430, W * 0.5)));
+    const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', opts.label);
+    const lo = d3.min(rows, (r) => r.plan), hi = d3.max(rows, (r) => r.price);
+    const y = opts.log ? d3.scaleLog().domain([lo * 0.85, hi * 1.15]) : d3.scaleLinear().domain([lo * 0.92, hi * 1.04]).nice();
+    let ticks = opts.log ? d3.range(Math.floor(Math.log10(y.domain()[0])), Math.ceil(Math.log10(y.domain()[1])) + 1)
+        .flatMap((e) => [1, 2, 5].map((m) => m * 10 ** e)).filter((t) => t >= y.domain()[0] && t <= y.domain()[1]) : y.ticks(6);
+    if (opts.log && ticks.length > 9) ticks = ticks.filter((t) => String(t)[0] === '1');
+    const tf = (t) => t >= 1e6 ? '$' + d3.format('~')(t / 1e6) + 'M' : t >= 1000 ? '$' + d3.format('~')(t / 1000) + 'k' : '$' + d3.format('~')(t);
+    const probe = svg.append('g'); const widest = d3.max(ticks, (t) => probe.append('text').text(tf(t)).node().getComputedTextLength()) || 30; probe.remove();
+    const m = { top: 10, right: 12, bottom: 26, left: Math.ceil(widest) + 12 };
+    const x = d3.scaleUtc().domain(d3.extent(rows, (r) => r.d)).range([m.left, W - m.right]);
+    y.range([H - m.bottom, m.top]);
+    const spanYears = (x.domain()[1] - x.domain()[0]) / 3.156e10;
+    const xf = spanYears > 4 ? d3.utcFormat('%Y') : spanYears > 1.2 ? d3.utcFormat('%b %y') : d3.utcFormat('%b %y');
+    svg.append('g').attr('class', 'grid').selectAll('line').data(ticks).join('line').attr('x1', m.left).attr('x2', W - m.right).attr('y1', y).attr('y2', y);
+    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.bottom})`)
+      .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(W / 100))).tickFormat(xf).tickSizeOuter(0));
+    svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.left},0)`).call(d3.axisLeft(y).tickValues(ticks).tickFormat(tf).tickSizeOuter(0)).call((g) => g.select('.domain').remove());
+    const ln = (k) => d3.line().defined((r) => r[k] > 0).x((r) => x(r.d)).y((r) => y(r[k]));
+    svg.append('path').datum(rows).attr('fill', 'none').attr('stroke', css('--plan')).attr('stroke-width', 1.25).attr('stroke-dasharray', '4 3').attr('opacity', .8).attr('d', ln('plan'));
+    svg.append('path').datum(rows).attr('fill', 'none').attr('stroke', css('--floor')).attr('stroke-width', 1.8).attr('d', ln('floor'));
+    svg.append('path').datum(rows).attr('fill', 'none').attr('stroke', css('--price')).attr('stroke-width', 1.5).attr('d', ln('price'));
+    (opts.points || []).filter((p) => p.d >= x.domain()[0] && p.d <= x.domain()[1] && p.v > 0).forEach((p) => {
+      svg.append('circle').attr('cx', x(p.d)).attr('cy', y(p.v)).attr('r', 4.5).attr('fill', css('--panel')).attr('stroke', css('--low')).attr('stroke-width', 2);
+      if (p.label) svg.append('text').attr('x', Math.min(x(p.d), W - m.right)).attr('y', Math.min(y(p.v) + 18, H - m.bottom - 4)).attr('text-anchor', 'end').text(p.label);
+    });
+    const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; el.append(tip);
+    const fg = svg.append('g').style('display', 'none');
+    fg.append('line').attr('y1', m.top).attr('y2', H - m.bottom).attr('stroke', css('--muted')).attr('stroke-dasharray', '2 2');
+    const bis = d3.bisector((r) => r.d).center;
+    const show = (ev) => {
+      const [mx] = d3.pointer(ev, svg.node()); const r = rows[bis(rows, x.invert(mx))]; if (!r) return;
+      fg.style('display', null).attr('transform', `translate(${x(r.d)},0)`);
+      tip.replaceChildren();
+      [['', dfmt(r.d)], ['Price', usd(r.price)], ['Live floor', usd(r.floor)], ['Planning floor', usd(r.plan)], ['Price vs floor', pct(r.price / r.floor - 1, 0)]]
+        .forEach(([k, v]) => { const d = document.createElement('div'); if (k) { const b = document.createElement('b'); b.textContent = k + ' '; d.append(b); } d.append(v); tip.append(d); });
+      tip.hidden = false;
+      const sc = svg.node().getBoundingClientRect().width / W, px = x(r.d) * sc, tw = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(el.clientWidth - tw, px + 14 + tw > el.clientWidth ? px - tw - 14 : px + 14)) + 'px';
+      tip.style.top = '6px';
     };
-    draw(); new ResizeObserver(() => draw()).observe(el);
+    svg.append('rect').attr('x', m.left).attr('y', m.top).attr('width', W - m.left - m.right).attr('height', H - m.top - m.bottom)
+      .attr('fill', 'transparent').on('pointermove', show).on('pointerdown', show).on('pointerleave', () => { fg.style('display', 'none'); tip.hidden = true; });
   }
 
-  if (data.current_bear) {
-    const rows = data.current_bear.map((r) => ({ d: parse(r.date), price: +r.price, floor: +r.live_floor, plan: +r.planning_floor }));
-    lineChart($('chart-current'), rows, { log: false, label: 'Bitcoin price and the floors since the current cycle top',
-      points: [{ d: parse(status.cycle_low_date), v: status.cycle_low, label: 'Low ' + usd(status.cycle_low) }] });
-  } else $('chart-current').innerHTML = '<p class="err">Chart data could not be loaded.</p>';
-  if (data.floor_history) {
-    const rows = data.floor_history.map((r) => ({ d: parse(r.date), price: +r.price, floor: +r.live_floor, plan: +r.planning_floor })).filter((r) => r.floor > 0);
-    const pts = (data.bears || []).filter((b) => b.bear !== '2011').map((b) => ({ d: parse(b.bottom_date), v: +b.bottom_price }));
-    lineChart($('chart-history'), rows, { log: true, label: 'Bitcoin price and the live floor since 2014, log scale', points: pts });
-  } else $('chart-history').innerHTML = '<p class="err">Chart data could not be loaded.</p>';
+  // All rows: daily file if present, else weekly history + daily current bear.
+  let all = [];
+  if (data.daily) {
+    const D = data.daily;
+    all = D.date.map((dt, i) => ({ d: parse(dt), price: +D.price[i], floor: +D.live_floor[i], plan: +D.planning_floor[i] }));
+  } else if (data.floor_history) {
+    const cut = parse(status.top_date);
+    all = data.floor_history.map((r) => ({ d: parse(r.date), price: +r.price, floor: +r.live_floor, plan: +r.planning_floor })).filter((r) => r.d < cut);
+    if (data.current_bear) all = all.concat(data.current_bear.map((r) => ({ d: parse(r.date), price: +r.price, floor: +r.live_floor, plan: +r.planning_floor })));
+  }
+  all = all.filter((r) => r.d && r.price > 0 && r.floor > 0).sort((a, b) => a.d - b.d);
+  const bottoms = (data.bears || []).filter((b) => b.bear !== '2011' && !String(b.status).startsWith('provisional'))
+    .map((b) => ({ d: parse(b.bottom_date), v: +b.bottom_price, label: b.bear + ' low' }));
+  bottoms.push({ d: parse(status.cycle_low_date), v: status.cycle_low, label: 'Low ' + usd(status.cycle_low) });
+
+  const store = { get(k) { try { return localStorage.getItem('bde-floor-' + k); } catch (e) { return null; } },
+                  set(k, v) { try { localStorage.setItem('bde-floor-' + k, v); } catch (e) { /* ignore */ } } };
+  const st = { range: store.get('range') || 'bear', scale: store.get('scale') || 'auto' };
+  const el = $('chart-main');
+  function render() {
+    if (!all.length) { el.innerHTML = '<p class="err">Chart data could not be loaded.</p>'; return; }
+    const end = all[all.length - 1].d;
+    const start = st.range === 'bear' ? parse(status.top_date) : st.range === 'all' ? all[0].d
+      : d3.utcDay.offset(end, -Math.round(365.25 * +st.range));
+    const rows = all.filter((r) => r.d >= start);
+    const span = (end - (rows[0] || {}).d) / 3.156e10;
+    const log = st.scale === 'log' || (st.scale === 'auto' && span > 3);
+    document.querySelectorAll('#range button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.r === st.range)));
+    document.querySelectorAll('#scale button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.s === 'log') === log)));
+    const what = st.range === 'bear' ? `since the cycle top on ${dfmt(parse(status.top_date))}` : rows.length ? `from ${dfmt(rows[0].d)} to ${dfmt(end)}` : '';
+    $('chart-note').textContent = `Daily closes ${what}, ${log ? 'log' : 'linear'} scale. The floor steps when a new bear begins and its ratio updates to the latest bottom's.`;
+    drawChart(el, rows, { log, points: bottoms, label: `Bitcoin price, live floor and planning floor ${what}` });
+  }
+  document.querySelectorAll('#range button').forEach((b) => b.addEventListener('click', () => { st.range = b.dataset.r; store.set('range', st.range); render(); }));
+  document.querySelectorAll('#scale button').forEach((b) => b.addEventListener('click', () => { st.scale = b.dataset.s; store.set('scale', st.scale); render(); }));
+  render();
+  let lastW = el.clientWidth;
+  new ResizeObserver(() => { if (Math.abs(el.clientWidth - lastW) > 2) { lastW = el.clientWidth; render(); } }).observe(el);
 
   // ── Tables ──
   const fill = (id, rows, cells, rowClass) => {
