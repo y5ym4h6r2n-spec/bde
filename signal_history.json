@@ -1,7 +1,7 @@
 {
   "engine_version": "6.1",
-  "generated_at": "2026-12-08",
-  "data_through": "2026-12-07",
+  "generated_at": "2026-12-09",
+  "data_through": "2026-12-08",
   "signals": [
     {
       "type": "BUY",
@@ -60,8 +60,8 @@
   "stats": {
     "total_return": 119.0069,
     "cagr": 1.044,
-    "bh_return": 13.8354,
-    "bh_cagr": 0.4959,
+    "bh_return": 13.7993,
+    "bh_cagr": 0.4954,
     "sharpe": 1.378,
     "max_drawdown": -0.6243,
     "win_rate": 1.0,
