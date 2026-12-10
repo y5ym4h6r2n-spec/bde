@@ -12,11 +12,11 @@
  {
   "date": "2026-12-09",
   "price": 47253.44,
-  "realized_price": 51504.5,
-  "live_floor": 40052.93,
-  "planning_floor": 36047.64,
-  "tmm_floor": 38801.37,
-  "gap_to_live_floor": 0.1798,
+  "realized_price": 51370.48,
+  "live_floor": 39948.71,
+  "planning_floor": 35953.84,
+  "tmm_floor": 38670.15,
+  "gap_to_live_floor": 0.1829,
   "band": "above"
  }
 ]

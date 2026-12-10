@@ -1,12 +1,12 @@
 {
  "date": "2026-12-09",
  "price": 47253.44,
- "realized_price": 51504.5,
+ "realized_price": 51370.48,
  "k": 0.7777,
- "live_floor": 40052.93,
- "planning_floor": 36047.64,
- "tmm_floor": 38801.37,
- "gap_to_live_floor": 0.1798,
+ "live_floor": 39948.71,
+ "planning_floor": 35953.84,
+ "tmm_floor": 38670.15,
+ "gap_to_live_floor": 0.1829,
  "band": "above",
  "band_text": "Above the floor",
  "near_threshold": 0.1,
@@ -14,5 +14,5 @@
  "cycle_low": 43020.45,
  "cycle_low_date": "2026-12-06",
  "top_date": "2025-10-06",
- "built_at": "2026-12-09T08:50:44+00:00"
+ "built_at": "2026-12-10T14:30:36+00:00"
 }
