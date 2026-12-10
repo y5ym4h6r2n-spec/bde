@@ -1,7 +1,7 @@
 {
   "engine_version": "6.1",
-  "generated_at": "2026-12-09",
-  "data_through": "2026-12-08",
+  "generated_at": "2026-12-10",
+  "data_through": "2026-12-09",
   "signals": [
     {
       "type": "BUY",
@@ -30,12 +30,18 @@
       "type": "SELL",
       "date": "2025-08-27",
       "price": 111253.21
+    },
+    {
+      "type": "BUY",
+      "subtype": "STANDARD",
+      "date": "2026-12-09",
+      "price": 50438.99
     }
   ],
   "current_position": {
-    "state": "FLAT",
-    "entry_date": null,
-    "entry_price": null
+    "state": "LONG",
+    "entry_date": "2026-12-09",
+    "entry_price": 50438.99
   },
   "trades": [
     {
@@ -55,13 +61,22 @@
       "return": 5.669669,
       "days_held": 1014,
       "open": false
+    },
+    {
+      "entry_date": "2026-12-09",
+      "entry_price": 50438.99,
+      "exit_date": "2026-12-09",
+      "exit_price": 50438.99,
+      "return": 0.0,
+      "days_held": 0,
+      "open": true
     }
   ],
   "stats": {
     "total_return": 119.0069,
-    "cagr": 1.044,
-    "bh_return": 13.7993,
-    "bh_cagr": 0.4954,
+    "cagr": 0.8219,
+    "bh_return": 14.7869,
+    "bh_cagr": 0.413,
     "sharpe": 1.378,
     "max_drawdown": -0.6243,
     "win_rate": 1.0,

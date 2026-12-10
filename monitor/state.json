@@ -27,9 +27,9 @@
   },
   "last_floor_band": "above",
   "last_intraday": {
-    "at": "2026-12-09T23:15+00:00",
-    "live": 50234.69,
-    "provisional_action": "BUY",
+    "at": "2026-12-10T11:32+00:00",
+    "live": 48133.27,
+    "provisional_action": "WAIT",
     "opportunity": "STRONG",
     "confirmation": "DEVELOPING"
   }
