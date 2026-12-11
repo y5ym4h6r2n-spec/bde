@@ -1,13 +1,15 @@
 {
-  "engine_version": "6.1",
-  "generated_at": "2026-12-10",
-  "data_through": "2026-12-09",
+  "engine_version": "6.2",
+  "generated_at": "2026-12-11",
+  "data_through": "2026-12-10",
   "signals": [
     {
       "type": "BUY",
       "subtype": "STANDARD",
       "date": "2018-12-16",
-      "price": 3195.0
+      "price": 3195.0,
+      "size": 1.0,
+      "opportunity": "EXCEPTIONAL"
     },
     {
       "type": "SELL",
@@ -24,7 +26,9 @@
       "type": "BUY",
       "subtype": "STANDARD",
       "date": "2022-11-17",
-      "price": 16680.47
+      "price": 16680.47,
+      "size": 1.0,
+      "opportunity": "EXCEPTIONAL"
     },
     {
       "type": "SELL",
@@ -35,18 +39,27 @@
       "type": "BUY",
       "subtype": "STANDARD",
       "date": "2026-12-09",
-      "price": 50438.99
+      "price": 50438.99,
+      "size": 0.5,
+      "opportunity": "STRONG"
     }
   ],
   "current_position": {
     "state": "LONG",
     "entry_date": "2026-12-09",
-    "entry_price": 50438.99
+    "entry_price": 50438.99,
+    "size": 0.5,
+    "add_date": null,
+    "add_price": null
   },
   "trades": [
     {
       "entry_date": "2018-12-16",
       "entry_price": 3195.0,
+      "add_date": null,
+      "add_price": null,
+      "avg_cost": 3195.0,
+      "size": 1.0,
       "exit_date": "2021-10-11",
       "exit_price": 57487.44,
       "return": 16.992939,
@@ -56,6 +69,10 @@
     {
       "entry_date": "2022-11-17",
       "entry_price": 16680.47,
+      "add_date": null,
+      "add_price": null,
+      "avg_cost": 16680.47,
+      "size": 1.0,
       "exit_date": "2025-08-27",
       "exit_price": 111253.21,
       "return": 5.669669,
@@ -65,19 +82,23 @@
     {
       "entry_date": "2026-12-09",
       "entry_price": 50438.99,
-      "exit_date": "2026-12-09",
-      "exit_price": 50438.99,
-      "return": 0.0,
-      "days_held": 0,
+      "add_date": null,
+      "add_price": null,
+      "avg_cost": 50438.99,
+      "size": 0.5,
+      "exit_date": "2026-12-10",
+      "exit_price": 46884.03,
+      "return": -0.03524,
+      "days_held": 1,
       "open": true
     }
   ],
   "stats": {
-    "total_return": 119.0069,
-    "cagr": 0.8219,
-    "bh_return": 14.7869,
-    "bh_cagr": 0.413,
-    "sharpe": 1.378,
+    "total_return": 114.7779,
+    "cagr": 0.8134,
+    "bh_return": 13.6742,
+    "bh_cagr": 0.4,
+    "sharpe": 1.369,
     "max_drawdown": -0.6243,
     "win_rate": 1.0,
     "avg_win": 11.3313,
