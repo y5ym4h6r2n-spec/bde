@@ -63,6 +63,8 @@ BASE_ALLOCATION = {
 #   v6: this dict is keyed by opportunity_level only, so it now also governs
 #   BEAR_MARKET-phase STRONG BUYs (step-down / fragility-boost overrides in
 #   decision.py), not just ACCUMULATION-phase ones — see module docstring.
+# v6.2: the remaining 50% after a STRONG entry is signalled as ADD by the
+# signal replay (engines/staging.py). Before v6.2 nothing deployed it.
 STAGED_ENTRY = {
     "EXCEPTIONAL": 1.00,
     "STRONG":      0.50,

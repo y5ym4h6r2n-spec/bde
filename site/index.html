@@ -367,7 +367,7 @@ footer { margin-top: 44px; color: var(--muted); font-size: 12.5px; border-top: 1
   // ── BDE panel ──
   const bde = $('bde'); bde.replaceChildren();
   if (data.bde) {
-    [['Action', data.bde.action], ['Position', data.bde.position], ['Opportunity', `${data.bde.opportunity} (${data.bde.opp_votes})`],
+    [['Action', data.bde.action], ['Position', data.bde.position + (data.bde.size && data.bde.size < 1 ? ` (${Math.round(data.bde.size * 100)}% invested)` : '')], ['Opportunity', `${data.bde.opportunity} (${data.bde.opp_votes})`],
      ['Confirmation', data.bde.confirmation], ['Fragility', data.bde.fragility], ['Daily RSI', data.bde.rsi_daily],
      ['Cycle phase', `${data.bde.phase}, day ${data.bde.days_since_top}`], ['Reading for', data.bde.date]]
       .forEach(([k, v]) => { const d = document.createElement('div'); const s = document.createElement('span'); s.textContent = k; const b = document.createElement('b'); b.textContent = v ?? '—'; d.append(s, b); bde.append(d); });

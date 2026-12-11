@@ -26,6 +26,7 @@ import pandas as pd
 
 import warnings
 from config import BACKTEST_START, SIGNAL_HISTORY_CACHE_FILE, ENGINE_VERSION
+from engines.staging import entry_size, load_live_floor, floor_on, add_reasons, blended_cost
 
 _CACHE_FILE = os.path.join(os.path.dirname(__file__), "..", SIGNAL_HISTORY_CACHE_FILE)
 
@@ -59,6 +60,9 @@ def _run_days(
     initial_position: str,
     initial_entry_date,
     initial_entry_price,
+    initial_size=None,
+    initial_add_date=None,
+    initial_add_price=None,
 ) -> tuple[list[dict], dict]:
     """
     Walk every day from start_date onward applying the decision engine.
@@ -70,6 +74,11 @@ def _run_days(
     position           = initial_position
     entry_date         = pd.Timestamp(initial_entry_date) if initial_entry_date else None
     entry_price        = float(initial_entry_price) if initial_entry_price else None
+    # v6.2 staged entry: share of the allocation deployed (0.5 after a STRONG BUY)
+    size               = float(initial_size) if (position == "LONG" and initial_size) else (1.0 if position == "LONG" else 0.0)
+    add_date           = initial_add_date
+    add_price          = float(initial_add_price) if initial_add_price else None
+    floor              = load_live_floor()
     alert_active       = False   # True while inside an emergency alert episode
     alert_episode_top  = None    # confirmed top date that triggered the current alert episode
     new_signals: list[dict] = []
@@ -117,11 +126,15 @@ def _run_days(
             position          = "LONG"
             entry_date        = date
             entry_price       = price
+            size              = entry_size(o.opportunity_level)
+            add_date, add_price = None, None
             new_signals.append({
                 "type":    "BUY",
                 "subtype": "STANDARD",
                 "date":    str(date.date()),
                 "price":   round(price, 2),
+                "size":    size,
+                "opportunity": o.opportunity_level,
             })
 
         elif decision.action == "SELL" and position == "LONG":
@@ -135,52 +148,91 @@ def _run_days(
             position    = "FLAT"
             entry_date  = None
             entry_price = None
+            size, add_date, add_price = 0.0, None, None
+
+        elif (position == "LONG" and size < 1.0 and entry_date is not None
+              and date > entry_date):
+            # v6.2: deploy the second half of a staged (STRONG) entry.
+            reasons = add_reasons(o, c, price, floor_on(floor, date))
+            if reasons:
+                size, add_date, add_price = 1.0, str(date.date()), price
+                new_signals.append({
+                    "type":    "ADD",
+                    "date":    str(date.date()),
+                    "price":   round(price, 2),
+                    "size":    0.5,
+                    "reasons": reasons,
+                })
 
     final_position = {
         "state":       position,
         "entry_date":  str(entry_date.date()) if entry_date else None,
         "entry_price": round(float(entry_price), 2) if entry_price else None,
+        "size":        size if position == "LONG" else 0.0,
+        "add_date":    add_date if position == "LONG" else None,
+        "add_price":   round(float(add_price), 2) if (position == "LONG" and add_price) else None,
     }
     return new_signals, final_position
 
 
 # ── Trade reconstruction ──────────────────────────────────────────────────────
 
+def _trade_return(exit_price: float, buy_price: float, size: float, add_price) -> float:
+    """Return on the FULL allocation. A half-size entry keeps the other half in
+    cash until an ADD; after an ADD, half was bought at each price."""
+    if add_price:
+        return 0.5 * (exit_price / buy_price) + 0.5 * (exit_price / add_price) - 1
+    return size * (exit_price / buy_price - 1)
+
+
 def _build_trades(signals: list[dict], current_position: dict,
                   btc_last_price: float, btc_last_date: pd.Timestamp) -> list[dict]:
-    """Reconstruct trade list from a flat signal list."""
+    """Reconstruct trade list from a flat signal list (v6.2: with staged entries)."""
     trades = []
     pending_buy = None
+    pending_add = None
 
     for sig in signals:
         if sig["type"] == "BUY":
-            pending_buy = sig
+            pending_buy, pending_add = sig, None
+        elif sig["type"] == "ADD" and pending_buy:
+            pending_add = sig
         elif sig["type"] == "SELL" and pending_buy:
-            ep = pending_buy["price"]
-            xp = sig["price"]
-            ed = pd.Timestamp(pending_buy["date"])
-            xd = pd.Timestamp(sig["date"])
+            ep, xp = pending_buy["price"], sig["price"]
+            size = 1.0 if pending_add else float(pending_buy.get("size", 1.0))
+            ap = pending_add["price"] if pending_add else None
+            ed, xd = pd.Timestamp(pending_buy["date"]), pd.Timestamp(sig["date"])
             trades.append({
                 "entry_date":  pending_buy["date"],
                 "entry_price": ep,
+                "add_date":    pending_add["date"] if pending_add else None,
+                "add_price":   ap,
+                "avg_cost":    round(blended_cost(ep, ap), 2) if ap else ep,
+                "size":        size,
                 "exit_date":   sig["date"],
                 "exit_price":  xp,
-                "return":      round((xp / ep) - 1, 6),
+                "return":      round(_trade_return(xp, ep, size, ap), 6),
                 "days_held":   (xd - ed).days,
                 "open":        False,
             })
-            pending_buy = None
+            pending_buy, pending_add = None, None
 
     # Open position at end of data
     if current_position["state"] == "LONG" and current_position.get("entry_price"):
         ep = current_position["entry_price"]
+        ap = current_position.get("add_price")
+        size = float(current_position.get("size") or 1.0)
         ed = pd.Timestamp(current_position["entry_date"])
         trades.append({
             "entry_date":  current_position["entry_date"],
             "entry_price": ep,
+            "add_date":    current_position.get("add_date"),
+            "add_price":   ap,
+            "avg_cost":    round(blended_cost(ep, ap), 2) if ap else ep,
+            "size":        size,
             "exit_date":   str(btc_last_date.date()),
             "exit_price":  round(btc_last_price, 2),
-            "return":      round((btc_last_price / ep) - 1, 6),
+            "return":      round(_trade_return(btc_last_price, ep, size, ap), 6),
             "days_held":   (btc_last_date - ed).days,
             "open":        True,
         })
@@ -251,6 +303,15 @@ def _compute_stats(trades: list[dict], btc_close: pd.Series) -> dict:
         if len(period_close) < 2:
             continue
         daily_ret = period_close.pct_change().dropna()
+        # v6.2: a staged entry has only part of the allocation invested until
+        # its ADD; weight the daily returns by the share invested (approximate:
+        # it ignores how the invested share drifts with price between days).
+        size = float(t.get("size") or 1.0)
+        if size < 1.0 or t.get("add_date"):
+            add_d = pd.Timestamp(t["add_date"]) if t.get("add_date") else None
+            w = pd.Series([1.0 if (add_d is not None and d > add_d) else (0.5 if add_d is not None else size)
+                           for d in daily_ret.index], index=daily_ret.index)
+            daily_ret = daily_ret * w
         long_daily_returns.extend(daily_ret.tolist())
         # Track drawdown
         for r in daily_ret:
@@ -341,6 +402,9 @@ def _incremental_update(cache: dict, btc, spx, dxy) -> dict:
         initial_position=pos["state"],
         initial_entry_date=pos.get("entry_date"),
         initial_entry_price=pos.get("entry_price"),
+        initial_size=pos.get("size"),
+        initial_add_date=pos.get("add_date"),
+        initial_add_price=pos.get("add_price"),
     )
 
     all_signals = cache["signals"] + new_signals

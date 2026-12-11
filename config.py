@@ -273,7 +273,17 @@ SIGNAL_HISTORY_CACHE_FILE = "signal_history.json"
 # v6.1: engine version stamped into the signal-history cache. A cache built by
 # a different version is discarded and fully rebuilt, so history always matches
 # the code that is running. Bump this whenever decision logic changes.
-ENGINE_VERSION = "6.1"
+ENGINE_VERSION = "6.2"
+
+# v6.2: second-half entry. A STRONG (not EXCEPTIONAL) BUY deploys 50%; the
+# remaining 50% is signalled as ADD at the first daily close where any of:
+#   - Opportunity is EXCEPTIONAL
+#   - the close is within ADD_NEAR_FLOOR of the live price floor
+#     (realized price x previous bear's bottom ratio; site/data/floor_daily.json)
+#   - Confirmation is CONFIRMED
+# Untested: no historical STRONG BUY exists (2018 and 2022 were EXCEPTIONAL).
+ADD_NEAR_FLOOR = 0.10
+FLOOR_DAILY_FILE = "site/data/floor_daily.json"
 
 # Recent signal alert window (days) shown in dashboard header
 RECENT_SIGNAL_ALERT_DAYS = 30

@@ -188,12 +188,15 @@ def reading(d, o, c, f, e, eu, cy, r, pos) -> dict:
         "fng": o.fng_value,
         "rsi_daily": round(float(c.rsi_daily), 1),
         "reason": " | ".join(r.suppressors)[:300],
+        "size": pos.get("size") if pos.get("state") == "LONG" else None,
     }
 
 
 def fmt(row: dict) -> str:
+    size = row.get("size")
+    held = f", {size:.0%} invested" if size and size < 1 else ""
     return (f"{row['date']} close ${row['close']:,.0f}\n"
-            f"Action {row['action']} (position {row['position']})\n"
+            f"Action {row['action']} (position {row['position']}{held})\n"
             f"Opportunity {row['opportunity']} {row['opp_votes']} · Confirmation {row['confirmation']} "
             f"· Fragility {row['fragility']} · {row['phase']} day {row['days_since_top']}\n"
             f"PL Z {row['power_law_z']} · Puell {row['puell']} · RP depth {row['rp_depth']:.0%} "
@@ -219,6 +222,44 @@ def write_status(row: dict, extra: list[str]) -> None:
     lines += ["", f"Reason: {row.get('reason')}", ""] + [f"- {x}" for x in extra]
     with open(STATUS_MD, "w") as fh:
         fh.write("\n".join(lines) + "\n")
+
+
+# ── Signals ───────────────────────────────────────────────────────────────────
+
+def signal_key(s: dict) -> str:
+    return f"{s['type']}:{s['date']}"
+
+
+def announce_new_signals(state: dict, signals: list[dict], body: str, as_of: str) -> list[dict]:
+    """Urgent alert for each signal not announced before. On the first run with
+    this logic, signals up to the last day the monitor already processed count
+    as announced (its earlier alerts covered them); later ones are announced."""
+    seen = state.get("signals_seen")
+    keys = [signal_key(s) for s in signals]
+    if seen is None:
+        done = (state.get("last_daily") or {}).get("date")
+        cutoff = done or str((pd.Timestamp(as_of) - pd.Timedelta(days=2)).date())
+        seen = [signal_key(s) for s in signals if s["date"] <= cutoff]
+    new = [s for s in signals if signal_key(s) not in seen]
+    for s in new:
+        price = f"${s['price']:,.0f}"
+        if s["type"] == "BUY":
+            size = float(s.get("size", 1.0))
+            title = f"BUY signal at the {s['date']} close ({price}): deploy {size:.0%} of the allocation"
+            extra = ("STRONG entry: the remaining 50% waits for an ADD signal "
+                     "(EXCEPTIONAL, a close within 10% of the live floor, or Confirmation CONFIRMED).") if size < 1 else ""
+        elif s["type"] == "ADD":
+            title = f"ADD signal at the {s['date']} close ({price}): deploy the remaining 50%"
+            extra = "Why: " + "; ".join(s.get("reasons", []))
+        elif s["type"] == "SELL":
+            title = f"SELL signal at the {s['date']} close ({price})"
+            extra = ""
+        else:
+            title = f"{s['type']} at the {s['date']} close ({price}) (informational)"
+            extra = ""
+        notify(title, (extra + "\n\n" if extra else "") + body, urgent=s["type"] != "BUY_ALERT")
+    state["signals_seen"] = keys
+    return new
 
 
 # ── Price floor model (floor_model.py -> site/data) ─────────────────────────
@@ -317,10 +358,11 @@ def run_daily(state: dict) -> None:
     pd.DataFrame([log_row]).to_csv(LOG_CSV, mode="a", header=not os.path.exists(LOG_CSV), index=False)
 
     body = fmt(row) + ("\n" + "\n".join(extra) if extra else "") + f"\nReason: {row['reason']}"
-    if row["action"] in ("BUY", "SELL", "BUY_ALERT"):
-        if once_per_day(state, f"daily_signal_{row['date']}_{row['action']}"):
-            notify(f"{row['action']} signal at the {row['date']} close (${row['close']:,.0f})", body, urgent=True)
-    else:
+    # v6.2: signals are read from the signal history, not from today's action.
+    # A BUY recorded in the replay already shows the position as LONG, so the
+    # day's action reads WAIT; detecting new history entries catches it.
+    new_signals = announce_new_signals(state, history["signals"], body, row["date"])
+    if not new_signals:
         changed = [k for k in ("action", "opportunity", "confirmation", "fragility", "position")
                    if prev and str(prev.get(k)) != str(row[k])]
         if changed and once_per_day(state, f"daily_change_{row['date']}"):
@@ -373,6 +415,16 @@ def run_intraday(state: dict) -> None:
 
     hrs_to_close = 24 - now.hour - now.minute / 60
     tag = f"(live ${live:,.0f}, {hrs_to_close:.0f}h to the 00:00 UTC close)"
+
+    pos = res[8]
+    if pos.get("state") == "LONG" and float(pos.get("size") or 1.0) < 1.0:
+        from engines.staging import add_reasons
+        fs0 = load_floor_status()
+        reasons = add_reasons(res[1], res[2], live, fs0["live_floor"] if fs0 else None)
+        if reasons and once_per_day(state, "prov_ADD"):
+            notify(f"ADD likely at tonight's close {tag}",
+                   "If BTC closes near the current price, BDE will signal ADD (deploy the remaining 50%) "
+                   "at the 00:00 UTC close.\nWhy: " + "; ".join(reasons) + "\n" + fmt(p), urgent=True)
 
     if p["action"] in ("BUY", "SELL", "BUY_ALERT") and once_per_day(state, f"prov_{p['action']}"):
         notify(f"{p['action']} likely at tonight's close {tag}",

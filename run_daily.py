@@ -138,8 +138,12 @@ def main() -> int:
 
     changed = prev is None or any(
         str(prev.get(k)) != str(row[k]) for k in ("action", "opportunity", "confirmation", "position"))
-    if r.action in ("BUY", "SELL", "BUY_ALERT"):
-        _notify(f"BDE: {r.action}", f"{row['date']} ${o.close:,.0f} · Opp {o.opportunity_level} · Conf {c.state}")
+    # v6.2: a signal on the evaluated day is read from the history (the replay
+    # has already moved the position, so today's action reads WAIT).
+    todays = [s for s in history["signals"] if s["date"] == row["date"]]
+    if todays:
+        s0 = todays[-1]
+        _notify(f"BDE: {s0['type']}", f"{row['date']} ${o.close:,.0f} · Opp {o.opportunity_level} · Conf {c.state}")
     elif changed or notify_always:
         _notify("BDE status changed" if changed else "BDE daily",
                 f"{row['action']} · Opp {o.opportunity_level} ({row['opp_votes']}) · Conf {c.state} · ${o.close:,.0f}")

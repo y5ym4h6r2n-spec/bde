@@ -162,8 +162,13 @@ class OpportunityResult:
         #   - funding history depends on Binance being reachable, so results
         #     differed by network.
         # 2018/2022 trades unchanged by this.
+        # v6.2: the ABSOLUTE Power Law vote (Z < -1.0) is context only. The power
+        # law over-predicts as Bitcoin's growth slows, so each cycle's bottoms sit
+        # lower on it (-0.78, -1.14, -1.74 on a full-history fit) and the vote
+        # says "cheap" ever earlier. The cycle-relative Power Law vote stays.
+        # Every historical signal is identical without it.
         return [
-            self.power_law_vote, self.realized_duration_vote,
+            self.realized_duration_vote,
             self.wma_200_vote, self.puell_vote, self.fng_vote,
             self.power_law_relative_vote, self.puell_relative_vote,
         ]
@@ -171,7 +176,8 @@ class OpportunityResult:
     @property
     def context_votes(self) -> dict:
         """Positioning signals shown for context only (not scored, v6.1)."""
-        return {"funding_negative_14d": self.funding_rate_vote,
+        return {"power_law_below_minus1": self.power_law_vote,
+                "funding_negative_14d": self.funding_rate_vote,
                 "btc_dominance_rising": self.dominance_vote}
 
     @property

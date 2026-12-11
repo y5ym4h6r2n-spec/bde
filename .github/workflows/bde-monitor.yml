@@ -1,5 +1,5 @@
 # BDE monitor — runs on GitHub's servers, independent of any Mac.
-#   daily     00:20 UTC (02:20 Cyprus): full BDE on the fresh daily close
+#   daily     00:22 UTC (02:22 Cyprus): full BDE on the fresh daily close
 #   intraday  every 2h, plus 23:35 UTC: live price as a provisional close
 # Alerts open an issue in this repo (GitHub emails you / pings the GitHub app).
 # Optional instant phone push: add a repo secret NTFY_TOPIC and subscribe to
@@ -9,8 +9,8 @@ name: BDE monitor
 
 on:
   schedule:
-    - cron: "20 0 * * *"        # daily
-    - cron: "5 2-22/2 * * *"    # intraday, every 2h
+    - cron: "22 0 * * *"        # daily
+    - cron: "7 2-22/2 * * *"    # intraday, every 2h
     - cron: "35 23 * * *"       # intraday, last check before the close
   workflow_dispatch:
     inputs:
@@ -51,7 +51,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event.schedule }}" = "20 0 * * *" ]; then
+          elif [ "${{ github.event.schedule }}" = "22 0 * * *" ]; then
             echo "mode=daily" >> "$GITHUB_OUTPUT"
           else
             echo "mode=intraday" >> "$GITHUB_OUTPUT"

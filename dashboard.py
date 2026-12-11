@@ -445,8 +445,10 @@ def build_price_chart(ind, history, opts):
         buys  = [(pd.Timestamp(s["date"]), s["price"]) for s in sigs if s["type"]=="BUY"      and start<=pd.Timestamp(s["date"])<=end]
         alerts= [(pd.Timestamp(s["date"]), s["price"]) for s in sigs if s["type"]=="BUY_ALERT" and start<=pd.Timestamp(s["date"])<=end]
         sells = [(pd.Timestamp(s["date"]), s["price"]) for s in sigs if s["type"]=="SELL"      and start<=pd.Timestamp(s["date"])<=end]
+        adds  = [(pd.Timestamp(s["date"]), s["price"]) for s in sigs if s["type"]=="ADD"       and start<=pd.Timestamp(s["date"])<=end]
         for pts, name, color, sym in [
             (buys,  "BUY",   C_GREEN,  "triangle-up"),
+            (adds,  "ADD",   C_GREEN,  "diamond"),
             (alerts,"Alert", C_PURPLE, "triangle-up"),
             (sells, "SELL",  C_RED,    "triangle-down"),
         ]:
@@ -576,7 +578,7 @@ def engine_tabs(o, c, f, e, eu, cy, ind):
                 unsafe_allow_html=True)
             st.progress(o.votes_yes / max(o.votes_available,1))
             for lbl, val, vote in [
-                ("Power Law Z",   f"{o.power_law_z:.2f}",                                    o.power_law_vote),
+                ("Power Law Z (context)", f"{o.power_law_z:.2f}",                            None),
                 ("ATH Drawdown",  f"{o.ath_drawdown_pct:.1%}",                               None),
                 ("RP (365d SMA)", f"${o.realized_price:,.0f}",                               None),
                 ("RP depth",      f"{o.realized_depth_pct:.1%}",                             None),

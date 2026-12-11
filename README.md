@@ -1,4 +1,4 @@
-# ₿ BDE v6.1 — Bitcoin Decision Engine
+# ₿ BDE v6.2 — Bitcoin Decision Engine
 
 A signal-driven Bitcoin position system. Combines on-chain, macro, and cycle data into a single daily BUY / SELL / WAIT decision.
 
@@ -69,6 +69,17 @@ launchctl start com.bde.daily      # run once now to test
 
 Keep the project folder downloaded locally if it lives in iCloud Drive.
 
+## v6.2 changes
+
+See `reports/BDE_v6.2_changes.md` (local). Summary: a STRONG BUY deploys 50%
+and the remaining 50% is now signalled as **ADD** (Opportunity EXCEPTIONAL, a
+close within 10% of the live price floor, or Confirmation CONFIRMED); before
+v6.2 nothing deployed it. The absolute Power Law vote is context only (every
+historical signal unchanged). The monitor announces new BUY / ADD / SELL
+signals from the signal history, so a BUY can no longer arrive as a
+"status change". Schedule minutes moved (00:22, xx:07) so GitHub registers the
+schedule afresh.
+
 ## v6.1 changes
 
 See `reports/BDE_v6.1_changes.md`. Summary: Opportunity is scored from the 7
@@ -94,7 +105,7 @@ NASDAQ_API_KEY = "your_key_here"
 
 | Engine | Purpose |
 |---|---|
-| Opportunity | Valuation — 7 votes: Power Law Z (absolute + vs cycle low), realized price (time or depth below), 200WMA, Puell (absolute + vs cycle low), Fear & Greed. Funding and dominance shown as context. |
+| Opportunity | Valuation — 6 votes: Power Law Z vs cycle low, realized price (time or depth below), 200WMA, Puell (absolute + vs cycle low), Fear & Greed. Absolute Power Law Z, funding and dominance shown as context. |
 | Confirmation | Recovery structure — RSI crossovers, price vs SMAs |
 | Cycle | Halving-based phase: BEAR → ACCUMULATION → BULL → DISTRIBUTION |
 | Fragility | Macro stress — BTC crash, SPX drawdown, DMA slope |
