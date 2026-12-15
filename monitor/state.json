@@ -27,12 +27,15 @@
     ],
     "2026-12-10": [
       "daily_change_2026-12-09"
+    ],
+    "2026-12-15": [
+      "rsi_trigger"
     ]
   },
   "last_floor_band": "above",
   "last_intraday": {
-    "at": "2026-12-14T17:15+00:00",
-    "live": 46678.59,
+    "at": "2026-12-15T13:51+00:00",
+    "live": 45854.17,
     "provisional_action": "WAIT",
     "opportunity": "STRONG",
     "confirmation": "DEVELOPING"
