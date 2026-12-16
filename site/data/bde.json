@@ -1,6 +1,6 @@
 {
- "date": "2026-12-14",
- "close": 45702.56,
+ "date": "2026-12-15",
+ "close": 44237.8,
  "action": "WAIT",
  "position": "LONG",
  "opportunity": "STRONG",
@@ -9,12 +9,12 @@
  "fragility": "FRAGILE",
  "environment": "RISK_OFF",
  "phase": "BEAR_MARKET",
- "days_since_top": 434,
- "power_law_z": -1.847,
+ "days_since_top": 435,
+ "power_law_z": -1.912,
  "puell": 0.611,
- "rp_depth": -0.375,
- "fng": 6,
- "rsi_daily": 29.6,
- "reason": "\u26a0 SELL WINDOW EXPIRED (969d post-halving, window was 400-850d). top confirmed 2025-11-05. Check whether this cycle has topped.",
+ "rp_depth": -0.394,
+ "fng": 5,
+ "rsi_daily": 27.7,
+ "reason": "\u26a0 SELL WINDOW EXPIRED (970d post-halving, window was 400-850d). top confirmed 2025-11-05. Check whether this cycle has topped.",
  "size": 0.5
 }
