@@ -30,12 +30,16 @@
     ],
     "2026-12-15": [
       "rsi_trigger"
+    ],
+    "2026-12-16": [
+      "prov_ADD",
+      "floor_live_near"
     ]
   },
   "last_floor_band": "above",
   "last_intraday": {
-    "at": "2026-12-16T10:18+00:00",
-    "live": 43953.67,
+    "at": "2026-12-16T18:53+00:00",
+    "live": 43280.36,
     "provisional_action": "WAIT",
     "opportunity": "STRONG",
     "confirmation": "DEVELOPING"
