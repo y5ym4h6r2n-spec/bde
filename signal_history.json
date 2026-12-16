@@ -1,7 +1,7 @@
 {
   "engine_version": "6.2",
-  "generated_at": "2026-12-15",
-  "data_through": "2026-12-14",
+  "generated_at": "2026-12-16",
+  "data_through": "2026-12-15",
   "signals": [
     {
       "type": "BUY",
@@ -86,19 +86,19 @@
       "add_price": null,
       "avg_cost": 50438.99,
       "size": 0.5,
-      "exit_date": "2026-12-14",
-      "exit_price": 45702.56,
-      "return": -0.046952,
-      "days_held": 5,
+      "exit_date": "2026-12-15",
+      "exit_price": 44237.8,
+      "return": -0.061472,
+      "days_held": 6,
       "open": true
     }
   ],
   "stats": {
-    "total_return": 113.3724,
-    "cagr": 0.8091,
-    "bh_return": 13.3044,
-    "bh_cagr": 0.3949,
-    "sharpe": 1.364,
+    "total_return": 111.6299,
+    "cagr": 0.8053,
+    "bh_return": 12.8459,
+    "bh_cagr": 0.389,
+    "sharpe": 1.36,
     "max_drawdown": -0.6243,
     "win_rate": 1.0,
     "avg_win": 11.3313,
