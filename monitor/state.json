@@ -46,12 +46,15 @@
     ],
     "2026-12-21": [
       "data_warning"
+    ],
+    "2026-12-22": [
+      "move_up"
     ]
   },
   "last_floor_band": "above",
   "last_intraday": {
-    "at": "2026-12-22T17:30+00:00",
-    "live": 44978.55,
+    "at": "2026-12-22T22:57+00:00",
+    "live": 48745.08,
     "provisional_action": "WAIT",
     "opportunity": "STRONG",
     "confirmation": "DEVELOPING"
