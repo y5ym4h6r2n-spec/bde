@@ -1,11 +1,11 @@
 # BDE status (engine v6.2)
 
-_Updated 2026-12-21 05:51 UTC_
+_Updated 2026-12-22 06:49 UTC_
 
 | | |
 |---|---|
-| date | 2026-12-20 |
-| close | 46402.85 |
+| date | 2026-12-21 |
+| close | 44995.99 |
 | action | WAIT |
 | position | LONG |
 | opportunity | STRONG |
@@ -14,15 +14,15 @@ _Updated 2026-12-21 05:51 UTC_
 | fragility | FRAGILE |
 | environment | RISK_OFF |
 | phase | BEAR_MARKET |
-| days_since_top | 440 |
-| power_law_z | -1.812 |
-| puell | 0.616 |
-| rp_depth | -0.36 |
-| fng | 13 |
-| rsi_daily | 36.6 |
+| days_since_top | 441 |
+| power_law_z | -1.873 |
+| puell | 0.617 |
+| rp_depth | -0.378 |
+| fng | 14 |
+| rsi_daily | 33.9 |
 
-Reason: ⚠ SELL WINDOW EXPIRED (975d post-halving, window was 400-850d). top confirmed 2025-11-05. Check whether this cycle has topped.
+Reason: ⚠ SELL WINDOW EXPIRED (976d post-halving, window was 400-850d). top confirmed 2025-11-05. Check whether this cycle has topped.
 
 - Lowest close since the top: $43,021 on 2026-12-05.
-- Data problems: ["SPX: HTTPError('403 Client Error: Forbidden for url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=SP500')", "DXY: HTTPError('403 Client Error: Forbidden for url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTWEXBGS')"]
+- Data problems: none
 - Skipped days: 0
