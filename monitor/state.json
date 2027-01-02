@@ -56,8 +56,8 @@
   },
   "last_floor_band": "above",
   "last_intraday": {
-    "at": "2027-01-01T18:07+00:00",
-    "live": 49105.4,
+    "at": "2027-01-02T01:11+00:00",
+    "live": 46892.87,
     "provisional_action": "WAIT",
     "opportunity": "STRONG",
     "confirmation": "DEVELOPING"
